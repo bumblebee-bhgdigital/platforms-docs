@@ -11,4 +11,6 @@ enum BlockType: string
     case QUOTE = 'quote';
     case DIVIDER = 'divider';
     case TABLE = 'table';
+    /** Platzhalter: content = Absicht (intent), wird später durch Blöcke ersetzt. */
+    case PENDING = 'pending';
 }

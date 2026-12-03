@@ -8,6 +8,8 @@ use Platform\Docs\Enums\BlockType;
 use Platform\Docs\Enums\DocumentStatus;
 use Platform\Docs\Models\Block;
 use Platform\Docs\Models\Document;
+use Platform\Docs\Services\DocumentService;
+use Platform\Docs\Services\MarkdownBlocks;
 
 class Show extends Component
 {
@@ -61,6 +63,21 @@ class Show extends Component
         $this->editing = true;
     }
 
+    /** @var array<string,string> block_id => Markdown als Ersatz für den Platzhalter */
+    public array $fills = [];
+
+    public function fillPending(string $blockId): void
+    {
+        $md = trim($this->fills[$blockId] ?? '');
+        if ($md === '') {
+            return;
+        }
+        app(DocumentService::class)->replacePending($this->document, $blockId, MarkdownBlocks::parse($md));
+        unset($this->fills[$blockId]);
+        $this->document->refresh();
+        $this->contents = $this->document->blocks->pluck('content', 'block_id')->map(fn ($c) => (string) $c)->all();
+    }
+
     public function setStatus(string $status): void
     {
         $this->document->update(['status' => DocumentStatus::from($status)]);
@@ -69,7 +86,8 @@ class Show extends Component
     public function render()
     {
         return view('docs::livewire.document.show', [
-            'blocks' => $this->document->blocks()->get(),
+            'blocks' => $blocks = $this->document->blocks()->get(),
+            'pendingCount' => $blocks->where('type', BlockType::PENDING)->count(),
             'statuses' => DocumentStatus::cases(),
         ])->layout('platform::layouts.app');
     }

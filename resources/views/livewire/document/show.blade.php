@@ -28,10 +28,21 @@
             <x-nx-input-text name="title" label="Titel" wire:model="title" />
         @endif
 
+        @if($pendingCount > 0)
+            <div class="text-sm text-amber-600">{{ $pendingCount }} offene Platzhalter</div>
+        @endif
+
         <x-nx-card>
             @forelse($blocks as $block)
                 <div class="py-2" wire:key="block-{{ $block->block_id }}">
-                    @if($editing)
+                    @if($block->type === \Platform\Docs\Enums\BlockType::PENDING)
+                        <div class="rounded border border-dashed border-amber-500 bg-amber-500/5 p-3 text-sm">
+                            <div class="mb-1 font-medium text-amber-600">Offen: {{ $block->content }}</div>
+                            <textarea wire:model="fills.{{ $block->block_id }}" rows="3" placeholder="Inhalt als Markdown …"
+                                      class="w-full rounded border border-[color:var(--nx-line)] bg-transparent p-2 text-sm"></textarea>
+                            <x-nx-button variant="secondary" size="sm" wire:click="fillPending('{{ $block->block_id }}')">Platzhalter ersetzen</x-nx-button>
+                        </div>
+                    @elseif($editing)
                         <textarea wire:model="contents.{{ $block->block_id }}" rows="3"
                                   class="w-full rounded border border-[color:var(--nx-line)] bg-transparent p-2 text-sm"></textarea>
                     @else
