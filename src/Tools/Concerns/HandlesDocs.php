@@ -66,9 +66,21 @@ trait HandlesDocs
             }
             $out['blocks'] = $blocks->map(fn (Block $b) => $this->blockToArray($b))->values()->all();
             $out['open_placeholders'] = $d->blocks()->where('type', 'pending')->count();
+            $out['links'] = $d->links()->get()->map(fn ($l) => $this->linkToArray($l))->all();
         }
 
         return $out;
+    }
+
+    protected function linkToArray(\Platform\Docs\Models\DocumentLink $link): array
+    {
+        return [
+            'document_id' => $link->document_id,
+            'linkable_type' => $link->linkable_type,
+            'linkable_id' => $link->linkable_id,
+            'role' => $link->role,
+            'created_at' => $link->created_at?->toIso8601String(),
+        ];
     }
 
     protected function versionToArray(\Platform\Docs\Models\DocumentVersion $v): array

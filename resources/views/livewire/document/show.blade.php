@@ -25,6 +25,17 @@
             @endforeach
         </div>
 
+        @if($links->isNotEmpty())
+            <div class="flex flex-wrap items-center gap-2 text-sm text-[color:var(--nx-muted)]">
+                <span>Verknüpft mit:</span>
+                @foreach($links as $link)
+                    <span class="rounded border border-[color:var(--nx-line)] px-2 py-0.5" wire:key="link-{{ $link->id }}">
+                        {{ $link->linkable_type }} #{{ $link->linkable_id }}@if($link->role) · {{ $link->role }}@endif
+                    </span>
+                @endforeach
+            </div>
+        @endif
+
         @if($showVersions)
             <x-nx-card>
                 <div class="mb-2 flex items-center gap-2">

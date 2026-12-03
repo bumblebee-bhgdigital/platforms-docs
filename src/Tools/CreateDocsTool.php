@@ -31,6 +31,8 @@ class CreateDocsTool implements ToolContract, ToolMetadataContract
             'title' => ['type' => 'string'],
             'placeholders' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Absichten, je ein Platzhalter-Block.'],
             'markdown' => ['type' => 'string', 'description' => 'Alternative zu placeholders: Markdown-Import.'],
+            'linkable_type' => ['type' => 'string', 'description' => 'Optional: gleich an ein Objekt hängen (mit linkable_id, optional role).'],
+            'linkable_id' => ['type' => 'integer'], 'role' => ['type' => 'string'],
             'team_id' => ['type' => 'integer'],
         ]];
     }
@@ -46,11 +48,18 @@ class CreateDocsTool implements ToolContract, ToolMetadataContract
             if ($title === '' || (isset($arguments['placeholders']) && ! is_array($arguments['placeholders']))) {
                 return $this->validationError('title (string) fehlt oder placeholders ist kein Array.', $this->getSchema());
             }
+            if (! empty($arguments['linkable_type']) && (! preg_match('/^[a-z0-9_.\\\\-]{2,100}$/i', (string) $arguments['linkable_type']) || (int) ($arguments['linkable_id'] ?? 0) <= 0)) {
+                return $this->validationError('linkable_type (Morph-Alias) und linkable_id (> 0) gehören zusammen.', $this->getSchema());
+            }
             $svc = app(DocumentService::class);
             $doc = $svc->createScaffold($team->id, $context->user->id, $title, array_map('strval', $arguments['placeholders'] ?? []));
             if (! empty($arguments['markdown'])) {
                 $svc->applyBatch($doc, $doc->version, array_map(fn ($b) => ['op' => 'insert', 'type' => $b['type']->value, 'content' => $b['content']], MarkdownBlocks::parse((string) $arguments['markdown'])) ?: [['op' => 'insert', 'type' => 'paragraph', 'content' => '']]);
                 $doc->refresh();
+            }
+
+            if (! empty($arguments['linkable_type']) && ! empty($arguments['linkable_id'])) {
+                $svc->link($doc, (string) $arguments['linkable_type'], (int) $arguments['linkable_id'], $arguments['role'] ?? null, $context->user->id);
             }
 
             return ToolResult::success(['document' => $this->documentToArray($doc, true), 'team_id' => $team->id]);
