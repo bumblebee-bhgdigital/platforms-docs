@@ -14,6 +14,7 @@
                 <x-nx-button variant="secondary" size="sm" wire:click="toggleEdit">Bearbeiten</x-nx-button>
             @endif
             <x-nx-button variant="ghost" size="sm" wire:click="toggleVersions">Versionen</x-nx-button>
+            <x-nx-button variant="ghost" size="sm" wire:click="toggleComments">Kommentare</x-nx-button>
         </x-ui-page-actionbar>
     </x-slot>
 
@@ -60,6 +61,48 @@
             </x-nx-card>
         @endif
 
+        @if($showComments)
+            <x-nx-card>
+                <div class="mb-3 space-y-2">
+                    <div class="text-xs text-[color:var(--nx-muted)]">
+                        Neuer Kommentar {{ $commentBlockId ? 'zum markierten Block' : 'zum ganzen Dokument' }}
+                        @if($commentBlockId)<button type="button" class="underline" wire:click="commentOn(null)">stattdessen am Dokument</button>@endif
+                    </div>
+                    <textarea wire:model="newComment" rows="2" placeholder="Kommentar …"
+                              class="w-full rounded border border-[color:var(--nx-line)] bg-transparent p-2 text-sm"></textarea>
+                    <x-nx-button variant="secondary" size="sm" wire:click="addComment">Kommentieren</x-nx-button>
+                </div>
+                @forelse($threads as $thread)
+                    <div class="border-t border-[color:var(--nx-line)] py-2 text-sm {{ $thread->isResolved() ? 'opacity-60' : '' }}" wire:key="thread-{{ $thread->id }}">
+                        <div class="text-xs text-[color:var(--nx-muted)]">
+                            {{ $thread->author?->name ?? 'Unbekannt' }} · {{ $thread->created_at->format('d.m.Y H:i') }}
+                            @if($thread->block_id) · am Block{{ $thread->anchor_text ? ' „'.\Illuminate\Support\Str::limit($thread->anchor_text, 60).'“' : '' }}@else · am Dokument @endif
+                            @if($thread->isResolved()) · erledigt @endif
+                        </div>
+                        <div class="whitespace-pre-line">{{ $thread->body }}</div>
+                        @foreach($thread->replies as $reply)
+                            <div class="mt-1 border-l-2 border-[color:var(--nx-line)] pl-2" wire:key="reply-{{ $reply->id }}">
+                                <div class="text-xs text-[color:var(--nx-muted)]">{{ $reply->author?->name ?? 'Unbekannt' }} · {{ $reply->created_at->format('d.m.Y H:i') }}@if($reply->doc_version) · Version {{ $reply->doc_version }}@endif</div>
+                                <div class="whitespace-pre-line">{{ $reply->body }}</div>
+                            </div>
+                        @endforeach
+                        <div class="mt-1 flex items-center gap-2">
+                            <input type="text" wire:model="replies.{{ $thread->id }}" placeholder="Antworten …"
+                                   class="flex-1 rounded border border-[color:var(--nx-line)] bg-transparent p-1 text-sm" />
+                            <x-nx-button variant="ghost" size="sm" wire:click="reply({{ $thread->id }})">Antworten</x-nx-button>
+                            @if($thread->isResolved())
+                                <x-nx-button variant="ghost" size="sm" wire:click="resolveThread({{ $thread->id }}, false)">Wieder öffnen</x-nx-button>
+                            @else
+                                <x-nx-button variant="ghost" size="sm" wire:click="resolveThread({{ $thread->id }})">Erledigt</x-nx-button>
+                            @endif
+                        </div>
+                    </div>
+                @empty
+                    <div class="text-sm text-[color:var(--nx-muted)]">Noch keine Kommentare.</div>
+                @endforelse
+            </x-nx-card>
+        @endif
+
         @if($editing)
             <x-nx-input-text name="title" label="Titel" wire:model="title" />
         @endif
@@ -84,6 +127,9 @@
                     @else
                         <div class="whitespace-pre-line text-sm">{{ $block->content }}</div>
                     @endif
+                    <button type="button" class="text-xs text-[color:var(--nx-muted)] hover:underline" wire:click="commentOn('{{ $block->block_id }}')">
+                        Kommentieren{{ ! empty($commentCounts[$block->block_id]) ? ' ('.$commentCounts[$block->block_id].' offen)' : '' }}
+                    </button>
                 </div>
             @empty
                 <x-nx-empty icon="heroicon-o-document-text">Dokument ohne Blöcke.</x-nx-empty>

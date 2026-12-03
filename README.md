@@ -255,6 +255,7 @@ Anleitung für Agenten: `docs.guide.GET` (optional `topic`). Alle Tools akzeptie
 | `docs.versions.POST` | Benannte Version festhalten (bleibt dauerhaft) |
 | `docs.versions.restore.POST` | Wiederherstellen (umkehrbar, block_ids stabil) |
 | `docs.links.GET` / `.POST` / `.DELETE` | Dokumente an Kontexte hängen (Morph-Alias + ID, Rolle); am Objekt abfragbar |
+| `docs.comments.GET` / `.POST` / `.PUT` / `.DELETE` | Kommentar-Threads (Dokument/Block/Textstelle), Antworten, erledigen; `batch.POST` mit `comment_id` verweist auf die Änderung |
 | `docs.preview.GET` | Prüfung: Probleme je Block, Gliederung, Kennzahlen |
 
 ## Tests

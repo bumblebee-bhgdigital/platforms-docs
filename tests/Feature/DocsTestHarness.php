@@ -31,6 +31,7 @@ trait DocsTestHarness
 
         $files = array_merge(
             glob(base_path('vendor/martin3r/platform-core/database/migrations/*.php')),
+            glob(base_path('vendor/martin3r/platform-notifications/database/migrations/*.php')) ?: [],
             glob($module . '/database/migrations/*.php'),
         );
         usort($files, fn ($a, $b) => strcmp(basename($a), basename($b)));
