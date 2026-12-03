@@ -1,0 +1,86 @@
+<?php
+
+namespace Platform\Docs\Tools\Concerns;
+
+use Platform\Core\Contracts\ToolContext;
+use Platform\Core\Contracts\ToolResult;
+use Platform\Docs\Models\Block;
+use Platform\Docs\Models\Document;
+
+trait HandlesDocs
+{
+    protected function resolveTeam(array $arguments, ToolContext $context): array
+    {
+        if (! $context->user) {
+            return ['team' => null, 'error' => ToolResult::error('AUTH_ERROR', 'Kein User im Kontext gefunden.')];
+        }
+        $teamId = ($arguments['team_id'] ?? null) ?: $context->team?->id;
+        if (! $teamId) {
+            return ['team' => null, 'error' => ToolResult::error('MISSING_TEAM', 'Kein Team angegeben und kein Team im Kontext. Nutze "core.teams.GET".')];
+        }
+        $team = $context->user->teams()->where('teams.id', (int) $teamId)->first();
+        if (! $team) {
+            return ['team' => null, 'error' => ToolResult::error('ACCESS_DENIED', "Kein Zugriff auf Team {$teamId}. Nutze 'core.teams.GET'.")];
+        }
+
+        return ['team' => $team, 'error' => null];
+    }
+
+    /** Fehler mit erwartetem Schema statt Absturz (vgl. #1075). */
+    protected function validationError(string $message, array $schema): ToolResult
+    {
+        return ToolResult::error('VALIDATION_ERROR', $message.' Erwartetes Schema: '.json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    protected function findDocument(array $arguments, int $teamId): ?Document
+    {
+        $key = $arguments['document_id'] ?? $arguments['id'] ?? null;
+        if (! $key) {
+            return null;
+        }
+
+        return Document::query()->where('team_id', $teamId)
+            ->where(fn ($q) => $q->where('uuid', (string) $key)->orWhere('id', is_numeric($key) ? (int) $key : 0))
+            ->first();
+    }
+
+    protected function blockToArray(Block $b): array
+    {
+        return ['block_id' => $b->block_id, 'type' => $b->type->value, 'content' => $b->content, 'position' => $b->position];
+    }
+
+    protected function documentToArray(Document $d, bool $withBlocks = false, ?array $only = null): array
+    {
+        $out = [
+            'id' => $d->id,
+            'uuid' => $d->uuid,
+            'title' => $d->title,
+            'status' => $d->status->value,
+            'version' => $d->version,
+            'team_id' => $d->team_id,
+        ];
+        if ($withBlocks) {
+            $blocks = $d->blocks()->get();
+            if ($only) {
+                $blocks = $blocks->whereIn('block_id', $only);
+            }
+            $out['blocks'] = $blocks->map(fn (Block $b) => $this->blockToArray($b))->values()->all();
+            $out['open_placeholders'] = $d->blocks()->where('type', 'pending')->count();
+        }
+
+        return $out;
+    }
+
+    protected function toolMetadata(string $category, array $tags, bool $readOnly, string $risk, bool $idempotent): array
+    {
+        return [
+            'category' => $category,
+            'tags' => array_merge(['docs'], $tags),
+            'read_only' => $readOnly,
+            'requires_auth' => true,
+            'requires_team' => false,
+            'risk_level' => $risk,
+            'idempotent' => $idempotent,
+        ];
+    }
+}

@@ -193,6 +193,7 @@ class DocsServiceProvider extends ServiceProvider
          * <livewire:docs.dashboard />
          */
         $this->registerLivewireComponents();
+        $this->registerTools();
         
         /**
          * SCHRITT 7: Tools registrieren (optional)
@@ -201,6 +202,24 @@ class DocsServiceProvider extends ServiceProvider
          * 
          * $this->registerTools();
          */
+    }
+
+    protected function registerTools(): void
+    {
+        try {
+            $registry = resolve(\Platform\Core\Tools\ToolRegistry::class);
+            foreach ([
+                \Platform\Docs\Tools\ListDocsTool::class,
+                \Platform\Docs\Tools\CreateDocsTool::class,
+                \Platform\Docs\Tools\BatchDocsTool::class,
+                \Platform\Docs\Tools\ExportDocsTool::class,
+                \Platform\Docs\Tools\GuideDocsTool::class,
+            ] as $tool) {
+                $registry->register(new $tool());
+            }
+        } catch (\Throwable $e) {
+            // ToolRegistry nicht verfügbar
+        }
     }
 
     /**
