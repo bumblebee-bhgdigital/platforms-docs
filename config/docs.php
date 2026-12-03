@@ -83,4 +83,15 @@ return [
             ],
         ],
     ],
+
+    /**
+     * Versionen (siehe Services/VersionService)
+     * session_minutes: 0 = jede Änderung sichert den Vorgängerstand; >0 = nur zu Beginn einer Änderungsrunde.
+     * keep_auto: so viele automatische Versionen je Dokument bleiben; benannte Versionen werden nie ausgedünnt.
+     */
+    'versions' => [
+        'session_minutes' => 0,
+        'auto_minutes' => 15,
+        'keep_auto' => 100,
+    ],
 ];

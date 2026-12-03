@@ -13,6 +13,7 @@
             @else
                 <x-nx-button variant="secondary" size="sm" wire:click="toggleEdit">Bearbeiten</x-nx-button>
             @endif
+            <x-nx-button variant="ghost" size="sm" wire:click="toggleVersions">Versionen</x-nx-button>
         </x-ui-page-actionbar>
     </x-slot>
 
@@ -23,6 +24,30 @@
                              wire:click="setStatus('{{ $status->value }}')">{{ $status->label() }}</x-nx-button>
             @endforeach
         </div>
+
+        @if($showVersions)
+            <x-nx-card>
+                <div class="mb-2 flex items-center gap-2">
+                    <input type="text" wire:model="versionLabel" placeholder="Name der Version, z. B. An Kunde verschickt"
+                           class="flex-1 rounded border border-[color:var(--nx-line)] bg-transparent p-2 text-sm" />
+                    <x-nx-button variant="secondary" size="sm" wire:click="saveVersion">Version festhalten</x-nx-button>
+                </div>
+                @forelse($versions as $row)
+                    @php $v = $row["model"]; $d = $row["diff"]; @endphp
+                    <div class="flex items-center justify-between gap-2 py-1 text-sm" wire:key="version-{{ $v->id }}">
+                        <div>
+                            <span class="font-medium">{{ $v->label ?: $v->kindLabel() }}</span>
+                            <span class="text-[color:var(--nx-muted)]">· {{ $v->created_at->format('d.m.Y H:i') }} · {{ $v->kindLabel() }}</span>
+                            <span class="text-[color:var(--nx-muted)]">· +{{ count($d['added']) }} −{{ count($d['removed']) }} ~{{ count($d['changed']) }}</span>
+                        </div>
+                        <x-nx-button variant="ghost" size="sm" wire:click="restoreVersion({{ $v->id }})"
+                                     wire:confirm="Auf diese Version zurücksetzen? Der aktuelle Stand wird vorher gesichert.">Wiederherstellen</x-nx-button>
+                    </div>
+                @empty
+                    <div class="text-sm text-[color:var(--nx-muted)]">Noch keine Versionen.</div>
+                @endforelse
+            </x-nx-card>
+        @endif
 
         @if($editing)
             <x-nx-input-text name="title" label="Titel" wire:model="title" />
