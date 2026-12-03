@@ -5,6 +5,7 @@ namespace Platform\Docs\Services;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Platform\Docs\Enums\BlockType;
+use Platform\Docs\Enums\DocumentStatus;
 use Platform\Docs\Models\Block;
 use Platform\Docs\Models\Document;
 
@@ -186,6 +187,29 @@ class DocumentService
             $locked->update(['version' => $locked->version + 1]);
 
             return $locked->refresh();
+        });
+    }
+
+    /** Dokument samt Blöcken kopieren (neue Block-IDs, Entwurf, Version 1). */
+    public function duplicate(Document $doc, ?int $userId, ?string $title = null): Document
+    {
+        return DB::transaction(function () use ($doc, $userId, $title) {
+            $copy = Document::create([
+                'team_id' => $doc->team_id,
+                'title' => $title !== null && trim($title) !== '' ? trim($title) : $doc->title.' (Kopie)',
+                'status' => DocumentStatus::DRAFT,
+                'created_by_user_id' => $userId,
+            ]);
+            foreach ($doc->blocks()->get() as $b) {
+                Block::create([
+                    'document_id' => $copy->id,
+                    'type' => $b->type,
+                    'content' => $b->content,
+                    'position' => $b->position,
+                ]);
+            }
+
+            return $copy->refresh();
         });
     }
 }

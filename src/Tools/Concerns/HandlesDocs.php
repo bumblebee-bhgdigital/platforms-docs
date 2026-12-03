@@ -32,14 +32,14 @@ trait HandlesDocs
         return ToolResult::error('VALIDATION_ERROR', $message.' Erwartetes Schema: '.json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
-    protected function findDocument(array $arguments, int $teamId): ?Document
+    protected function findDocument(array $arguments, int $teamId, bool $withTrashed = false): ?Document
     {
         $key = $arguments['document_id'] ?? $arguments['id'] ?? null;
         if (! $key) {
             return null;
         }
 
-        return Document::query()->where('team_id', $teamId)
+        return Document::query()->when($withTrashed, fn ($q) => $q->withTrashed())->where('team_id', $teamId)
             ->where(fn ($q) => $q->where('uuid', (string) $key)->orWhere('id', is_numeric($key) ? (int) $key : 0))
             ->first();
     }
