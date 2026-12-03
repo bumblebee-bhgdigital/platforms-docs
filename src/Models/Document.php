@@ -17,6 +17,8 @@ class Document extends Model
 {
     use SoftDeletes;
 
+    public const MORPH_ALIAS = 'docs_document';
+
     protected $table = 'docs_documents';
 
     protected $fillable = ['uuid', 'team_id', 'title', 'status', 'version', 'created_by_user_id'];
@@ -37,6 +39,11 @@ class Document extends Model
                 $model->status = DocumentStatus::DRAFT;
             }
         });
+    }
+
+    public function links(): HasMany
+    {
+        return $this->hasMany(DocumentLink::class, 'document_id');
     }
 
     public function blocks(): HasMany

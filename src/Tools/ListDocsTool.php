@@ -33,6 +33,8 @@ class ListDocsTool implements ToolContract, ToolMetadataContract
             'only_pending' => ['type' => 'boolean', 'description' => 'Nur offene Platzhalter-Blöcke (type=pending).'],
             'status' => ['type' => 'string', 'description' => 'Filter in der Liste.'],
             'search' => ['type' => 'string', 'description' => 'Suche im Titel.'],
+            'linkable_type' => ['type' => 'string', 'description' => 'Filter in der Liste: nur Dokumente, die an dieses Objekt gehängt sind (mit linkable_id, optional role).'],
+            'linkable_id' => ['type' => 'integer'], 'role' => ['type' => 'string'],
             'limit' => ['type' => 'integer'], 'offset' => ['type' => 'integer'],
             'team_id' => ['type' => 'integer', 'description' => 'Optional (Default: aktuelles Team).'],
         ]];
@@ -63,6 +65,10 @@ class ListDocsTool implements ToolContract, ToolMetadataContract
             }
             if (! empty($arguments['search'])) {
                 $q->where('title', 'like', '%'.$arguments['search'].'%');
+            }
+            if (! empty($arguments['linkable_type']) && ! empty($arguments['linkable_id'])) {
+                $q->whereHas('links', fn ($l) => $l->where('linkable_type', $arguments['linkable_type'])->where('linkable_id', (int) $arguments['linkable_id'])
+                    ->when(! empty($arguments['role']), fn ($r) => $r->where('role', $arguments['role'])));
             }
             $total = (clone $q)->count();
             $docs = $q->orderByDesc('updated_at')->skip(max((int) ($arguments['offset'] ?? 0), 0))->take(min(max((int) ($arguments['limit'] ?? 50), 1), 200))->get();

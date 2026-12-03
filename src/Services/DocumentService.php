@@ -8,6 +8,7 @@ use Platform\Docs\Enums\BlockType;
 use Platform\Docs\Enums\DocumentStatus;
 use Platform\Docs\Models\Block;
 use Platform\Docs\Models\Document;
+use Platform\Docs\Models\DocumentLink;
 
 /**
  * Dokument-Operationen, die UI und MCP gemeinsam nutzen.
@@ -257,5 +258,26 @@ class DocumentService
 
             return $block;
         });
+    }
+
+    /** Dokument lose an ein Objekt hängen (Morph-Alias + ID), idempotent; Rolle optional. */
+    public function link(Document $doc, string $linkableType, int $linkableId, ?string $role, ?int $userId): DocumentLink
+    {
+        $linkableType = trim($linkableType);
+        if (! preg_match('/^[a-z0-9_.\\\\-]{2,100}$/i', $linkableType) || $linkableId <= 0) {
+            throw new \InvalidArgumentException('linkable_type (Morph-Alias, z. B. planner_project) und linkable_id (> 0) sind erforderlich.');
+        }
+        $link = DocumentLink::firstOrNew(['document_id' => $doc->id, 'linkable_type' => $linkableType, 'linkable_id' => $linkableId]);
+        $link->role = $role !== null ? (mb_substr(trim($role), 0, 50) ?: null) : $link->role;
+        $link->created_by ??= $userId;
+        $link->save();
+
+        return $link;
+    }
+
+    public function unlink(Document $doc, string $linkableType, int $linkableId): bool
+    {
+        return DocumentLink::query()->where('document_id', $doc->id)
+            ->where('linkable_type', $linkableType)->where('linkable_id', $linkableId)->delete() > 0;
     }
 }

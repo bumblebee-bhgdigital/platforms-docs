@@ -107,6 +107,7 @@ class Show extends Component
             'blocks' => $blocks = $this->document->blocks()->get(),
             'pendingCount' => $blocks->where('type', BlockType::PENDING)->count(),
             'statuses' => DocumentStatus::cases(),
+            'links' => $this->document->links()->get(),
             'versions' => $this->showVersions
                 ? DocumentVersion::where('document_id', $this->document->id)->orderByDesc('id')->limit(30)->get()
                     ->map(fn ($v) => ['model' => $v, 'diff' => app(VersionService::class)->diffToCurrent($this->document, $v)])

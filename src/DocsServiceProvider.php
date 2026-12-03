@@ -82,6 +82,17 @@ class DocsServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \Illuminate\Database\Eloquent\Relations\Relation::morphMap([
+            \Platform\Docs\Models\Document::MORPH_ALIAS => \Platform\Docs\Models\Document::class,
+        ]);
+
+        // EntityLinkProvider registrieren (lose Kopplung mit dem Organization-Modul)
+        try {
+            resolve(\Platform\Organization\Services\EntityLinkRegistry::class)
+                ->register(new \Platform\Docs\Organization\DocsEntityLinkProvider());
+        } catch (\Throwable $e) {
+            // Organization-Modul nicht geladen
+        }
         /**
          * SCHRITT 1: Modul-Registrierung prüfen
          * 
@@ -221,6 +232,9 @@ class DocsServiceProvider extends ServiceProvider
                 \Platform\Docs\Tools\ListVersionsDocsTool::class,
                 \Platform\Docs\Tools\CreateVersionDocsTool::class,
                 \Platform\Docs\Tools\RestoreVersionDocsTool::class,
+                \Platform\Docs\Tools\ListLinksDocsTool::class,
+                \Platform\Docs\Tools\CreateLinkDocsTool::class,
+                \Platform\Docs\Tools\DeleteLinkDocsTool::class,
                 \Platform\Docs\Tools\GuideDocsTool::class,
             ] as $tool) {
                 $registry->register(new $tool());
