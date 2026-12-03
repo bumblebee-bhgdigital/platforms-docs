@@ -56,7 +56,7 @@ class BatchDocsTool implements ToolContract, ToolMetadataContract
                 return ToolResult::error('NOT_FOUND', 'Dokument nicht gefunden.');
             }
             try {
-                $doc = app(DocumentService::class)->applyBatch($doc, (int) $arguments['if_version'], $arguments['operations']);
+                $doc = app(DocumentService::class)->applyBatch($doc, (int) $arguments['if_version'], $arguments['operations'], $context->user->id);
             } catch (VersionConflict $e) {
                 return ToolResult::error('VERSION_CONFLICT', json_encode(['message' => $e->getMessage(), 'current_version' => $e->currentVersion, 'blocks' => $e->blocks], JSON_UNESCAPED_UNICODE));
             } catch (\InvalidArgumentException $e) {

@@ -251,6 +251,9 @@ Anleitung für Agenten: `docs.guide.GET` (optional `topic`). Alle Tools akzeptie
 | `docs.documents.duplicate.POST` | Kopie als Entwurf (neue block_ids) |
 | `docs.documents.batch.POST` | Atomare Blockoperationen mit `if_version` |
 | `docs.documents.export.GET` | Export (Markdown, Titel als H1) |
+| `docs.versions.GET` | Versionen mit Diff zum aktuellen Stand; `version_id` = Schnappschuss |
+| `docs.versions.POST` | Benannte Version festhalten (bleibt dauerhaft) |
+| `docs.versions.restore.POST` | Wiederherstellen (umkehrbar, block_ids stabil) |
 | `docs.preview.GET` | Prüfung: Probleme je Block, Gliederung, Kennzahlen |
 
 ## Tests

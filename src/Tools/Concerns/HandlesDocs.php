@@ -71,6 +71,21 @@ trait HandlesDocs
         return $out;
     }
 
+    protected function versionToArray(\Platform\Docs\Models\DocumentVersion $v): array
+    {
+        return [
+            'id' => $v->id,
+            'revision' => $v->revision,
+            'kind' => $v->kind,
+            'kind_label' => $v->kindLabel(),
+            'label' => $v->label,
+            'block_count' => $v->block_count,
+            'created_by' => $v->created_by,
+            'created_by_name' => $v->relationLoaded('creator') ? $v->creator?->name : null,
+            'created_at' => $v->created_at?->toIso8601String(),
+        ];
+    }
+
     protected function toolMetadata(string $category, array $tags, bool $readOnly, string $risk, bool $idempotent): array
     {
         return [

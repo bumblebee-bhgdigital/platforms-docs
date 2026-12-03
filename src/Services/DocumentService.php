@@ -50,17 +50,18 @@ class DocumentService
      * @param array<int, array{type: BlockType|string, content: string}> $new
      * @return Collection<int, Block> die neu angelegten Blöcke
      */
-    public function replacePending(Document $doc, string $blockId, array $new): Collection
+    public function replacePending(Document $doc, string $blockId, array $new, ?int $userId = null): Collection
     {
         if ($new === []) {
             throw new \InvalidArgumentException('Mindestens ein Ersatz-Block erforderlich.');
         }
 
-        return DB::transaction(function () use ($doc, $blockId, $new) {
+        return DB::transaction(function () use ($doc, $blockId, $new, $userId) {
             $pending = Block::where('document_id', $doc->id)->where('block_id', $blockId)->lockForUpdate()->first();
             if (! $pending || $pending->type !== BlockType::PENDING) {
                 throw new \InvalidArgumentException('Block ist kein offener Platzhalter dieses Dokuments.');
             }
+            app(VersionService::class)->checkpoint($doc, $userId);
             $count = count($new);
             Block::where('document_id', $doc->id)->where('position', '>', $pending->position)->increment('position', $count - 1);
 
@@ -91,19 +92,21 @@ class DocumentService
      * @throws VersionConflict wenn $ifVersion nicht der aktuellen Version entspricht
      * @throws \InvalidArgumentException bei ungültiger Operation (Batch wird komplett zurückgerollt)
      */
-    public function applyBatch(Document $doc, int $ifVersion, array $ops): Document
+    public function applyBatch(Document $doc, int $ifVersion, array $ops, ?int $userId = null): Document
     {
         if ($ops === []) {
             throw new \InvalidArgumentException('Keine Operationen übergeben.');
         }
 
-        return DB::transaction(function () use ($doc, $ifVersion, $ops) {
+        return DB::transaction(function () use ($doc, $ifVersion, $ops, $userId) {
             $locked = Document::whereKey($doc->id)->lockForUpdate()->firstOrFail();
             if ($locked->version !== $ifVersion) {
                 throw new VersionConflict($locked->version, $locked->blocks()->get()
                     ->map(fn (Block $b) => ['block_id' => $b->block_id, 'type' => $b->type->value, 'content' => $b->content, 'position' => $b->position])
                     ->all());
             }
+
+            app(VersionService::class)->checkpoint($locked, $userId);
 
             /** @var array<int, Block> $list geordnet; neue Blöcke sind unsaved */
             $list = $locked->blocks()->get()->all();
@@ -210,6 +213,49 @@ class DocumentService
             }
 
             return $copy->refresh();
+        });
+    }
+
+    /**
+     * Bearbeitung aus der Oberfläche speichern: Titel und geänderte Block-Inhalte in einer Transaktion,
+     * Vorgängerstand wird als Version gesichert, Dokument-Version steigt (nur bei echter Änderung).
+     *
+     * @param array<string,string> $contents block_id => Inhalt
+     */
+    public function saveEdits(Document $doc, string $title, array $contents, ?int $userId = null): Document
+    {
+        return DB::transaction(function () use ($doc, $title, $contents, $userId) {
+            $locked = Document::whereKey($doc->id)->lockForUpdate()->firstOrFail();
+            $blocks = $locked->blocks()->get();
+            $changed = $blocks->filter(fn (Block $b) => array_key_exists($b->block_id, $contents) && (string) $b->content !== (string) $contents[$b->block_id]);
+            if ($changed->isEmpty() && $title === $locked->title) {
+                return $locked;
+            }
+            app(VersionService::class)->checkpoint($locked, $userId);
+            foreach ($changed as $b) {
+                $b->update(['content' => (string) $contents[$b->block_id]]);
+            }
+            $locked->update(['title' => $title, 'version' => $locked->version + 1]);
+
+            return $locked->refresh();
+        });
+    }
+
+    /** Leeren Absatz am Ende anhängen (Oberfläche). */
+    public function appendBlock(Document $doc, ?int $userId = null, BlockType $type = BlockType::PARAGRAPH, string $content = ''): Block
+    {
+        return DB::transaction(function () use ($doc, $userId, $type, $content) {
+            $locked = Document::whereKey($doc->id)->lockForUpdate()->firstOrFail();
+            app(VersionService::class)->checkpoint($locked, $userId);
+            $block = Block::create([
+                'document_id' => $locked->id,
+                'type' => $type,
+                'content' => $content,
+                'position' => ((int) $locked->blocks()->max('position')) + 1,
+            ]);
+            $locked->update(['version' => $locked->version + 1]);
+
+            return $block;
         });
     }
 }
