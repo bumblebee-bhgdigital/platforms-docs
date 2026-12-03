@@ -10,4 +10,5 @@ enum BlockType: string
     case CODE = 'code';
     case QUOTE = 'quote';
     case DIVIDER = 'divider';
+    case TABLE = 'table';
 }

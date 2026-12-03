@@ -1,83 +1,39 @@
 <?php
 
-/**
- * Dashboard Livewire Component
- * 
- * Hauptübersicht des Moduls.
- * 
- * WICHTIG FÜR LLMs:
- * - Jedes Modul sollte ein Dashboard haben
- * - Dashboard zeigt Übersicht/Statistiken
- * - Verwendet platform::layouts.app Layout
- * - Kann comms-Event dispatch'en (für Kommunikation)
- * 
- * ANPASSUNGEN:
- * - Füge Datenqueries hinzu
- * - Passe View an deine Bedürfnisse an
- * - Füge Statistiken hinzu
- */
-
 namespace Platform\Docs\Livewire;
 
-use Livewire\Component;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Component;
+use Platform\Docs\Models\Document;
 
 class Dashboard extends Component
 {
-    /**
-     * Dispatch comms-Event (optional)
-     * 
-     * Wird nach dem Rendern aufgerufen.
-     * Kann für Kommunikation/Notifications verwendet werden.
-     */
-    public function rendered()
+    public bool $showCreate = false;
+
+    public string $newTitle = '';
+
+    public function create()
     {
-        $this->dispatch('comms', [
-            'model' => null,
-            'modelId' => null,
-            'subject' => 'Dokumente Dashboard',
-            'description' => 'Übersicht des Template-Moduls',
-            'url' => route('docs.dashboard'),
-            'source' => 'docs.dashboard',
-            'recipients' => [],
-            'meta' => [
-                'view_type' => 'dashboard',
-            ],
+        $this->validate(['newTitle' => 'required|string|max:255']);
+
+        $user = Auth::user();
+        $document = Document::create([
+            'team_id' => $user->currentTeam->id,
+            'title' => $this->newTitle,
+            'created_by_user_id' => $user->id,
         ]);
+
+        return redirect()->route('docs.documents.show', $document);
     }
 
-    /**
-     * Render-Methode
-     * 
-     * Lädt Daten und gibt die View zurück.
-     * 
-     * PATTERN:
-     * 1. User/Team holen
-     * 2. Daten laden (Models, Statistiken, etc.)
-     * 3. View mit Daten zurückgeben
-     */
     public function render()
     {
-        $user = Auth::user();
-        $team = $user->currentTeam;
-
-        /**
-         * BEISPIEL: Daten laden
-         * 
-         * $entities = YourModel::where('team_id', $team->id)
-         *     ->orderBy('name')
-         *     ->get();
-         * 
-         * $stats = [
-         *     'total' => $entities->count(),
-         *     'active' => $entities->where('is_active', true)->count(),
-         * ];
-         */
+        $documents = Document::where('team_id', Auth::user()->currentTeam->id)
+            ->orderByDesc('updated_at')
+            ->get();
 
         return view('docs::livewire.dashboard', [
-            'currentDate' => now()->format('d.m.Y'),
-            'currentDay' => now()->format('l'),
-            // Füge hier deine Daten hinzu
+            'documents' => $documents,
         ])->layout('platform::layouts.app');
     }
 }
