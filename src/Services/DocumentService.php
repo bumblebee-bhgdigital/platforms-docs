@@ -32,7 +32,7 @@ class DocumentService
                 ]);
             }
 
-            return $doc;
+            return $doc->refresh();
         });
     }
 
@@ -78,6 +78,114 @@ class DocumentService
             $doc->update(['version' => $doc->version + 1]);
 
             return $created;
+        });
+    }
+
+    /**
+     * Mehrere Operationen atomar ausführen (alle oder keine), mit Versionsprüfung.
+     * Operationen: insert (after|before|sonst Ende), replace (blocks), delete, move (after|before), update_text.
+     * Geordnete Folge wird im Speicher umgebaut und am Ende einmal persistiert.
+     *
+     * @param array<int, array<string, mixed>> $ops
+     * @throws VersionConflict wenn $ifVersion nicht der aktuellen Version entspricht
+     * @throws \InvalidArgumentException bei ungültiger Operation (Batch wird komplett zurückgerollt)
+     */
+    public function applyBatch(Document $doc, int $ifVersion, array $ops): Document
+    {
+        if ($ops === []) {
+            throw new \InvalidArgumentException('Keine Operationen übergeben.');
+        }
+
+        return DB::transaction(function () use ($doc, $ifVersion, $ops) {
+            $locked = Document::whereKey($doc->id)->lockForUpdate()->firstOrFail();
+            if ($locked->version !== $ifVersion) {
+                throw new VersionConflict($locked->version, $locked->blocks()->get()
+                    ->map(fn (Block $b) => ['block_id' => $b->block_id, 'type' => $b->type->value, 'content' => $b->content, 'position' => $b->position])
+                    ->all());
+            }
+
+            /** @var array<int, Block> $list geordnet; neue Blöcke sind unsaved */
+            $list = $locked->blocks()->get()->all();
+            $removed = [];
+            $dirty = [];
+
+            $indexOf = function (string $id) use (&$list): int {
+                foreach ($list as $i => $b) {
+                    if ($b->block_id === $id) {
+                        return $i;
+                    }
+                }
+                throw new \InvalidArgumentException("Block {$id} nicht gefunden.");
+            };
+            $target = function (array $op) use (&$list, $indexOf): int {
+                if (! empty($op['after'])) {
+                    return $indexOf($op['after']) + 1;
+                }
+                if (! empty($op['before'])) {
+                    return $indexOf($op['before']);
+                }
+
+                return count($list);
+            };
+            $make = function (array $b): Block {
+                $type = ($b['type'] ?? 'paragraph') instanceof BlockType ? $b['type'] : BlockType::from($b['type'] ?? 'paragraph');
+
+                return new Block(['document_id' => null, 'type' => $type, 'content' => (string) ($b['content'] ?? '')]);
+            };
+
+            foreach ($ops as $n => $op) {
+                $kind = $op['op'] ?? null;
+                try {
+                    switch ($kind) {
+                        case 'insert':
+                            $blk = $make($op);
+                            array_splice($list, $target($op), 0, [$blk]);
+                            break;
+                        case 'replace':
+                            $i = $indexOf((string) ($op['block_id'] ?? ''));
+                            $new = array_map($make, $op['blocks'] ?? [$op]);
+                            if ($new === []) {
+                                throw new \InvalidArgumentException('replace braucht mindestens einen Block.');
+                            }
+                            $removed[] = $list[$i];
+                            array_splice($list, $i, 1, $new);
+                            break;
+                        case 'delete':
+                            $i = $indexOf((string) ($op['block_id'] ?? ''));
+                            $removed[] = $list[$i];
+                            array_splice($list, $i, 1);
+                            break;
+                        case 'move':
+                            $i = $indexOf((string) ($op['block_id'] ?? ''));
+                            $blk = $list[$i];
+                            array_splice($list, $i, 1);
+                            array_splice($list, $target($op), 0, [$blk]);
+                            break;
+                        case 'update_text':
+                            $i = $indexOf((string) ($op['block_id'] ?? ''));
+                            $list[$i]->content = (string) ($op['content'] ?? '');
+                            break;
+                        default:
+                            throw new \InvalidArgumentException('Unbekannte Operation.');
+                    }
+                } catch (\InvalidArgumentException $e) {
+                    throw new \InvalidArgumentException('Operation #'.($n + 1).' ('.($kind ?? '?').'): '.$e->getMessage(), 0, $e);
+                }
+            }
+
+            foreach ($removed as $b) {
+                if ($b->exists) {
+                    $b->delete();
+                }
+            }
+            foreach ($list as $pos => $b) {
+                $b->document_id = $locked->id;
+                $b->position = $pos + 1;
+                $b->save();
+            }
+            $locked->update(['version' => $locked->version + 1]);
+
+            return $locked->refresh();
         });
     }
 }
