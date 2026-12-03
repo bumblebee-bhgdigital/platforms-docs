@@ -19,6 +19,7 @@
  */
 
 use Platform\Docs\Livewire\Dashboard;
+use Platform\Docs\Livewire\Document\Show;
 use Platform\Docs\Livewire\Showcase;
 
 /**
@@ -27,6 +28,8 @@ use Platform\Docs\Livewire\Showcase;
  * Hauptübersicht des Moduls
  */
 Route::get('/', Dashboard::class)->name('docs.dashboard');
+
+Route::get('/documents/{document:uuid}', Show::class)->name('docs.documents.show');
 
 /**
  * nx-Showcase Route
