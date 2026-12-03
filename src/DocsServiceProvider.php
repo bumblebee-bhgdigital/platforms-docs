@@ -86,6 +86,8 @@ class DocsServiceProvider extends ServiceProvider
             \Platform\Docs\Models\Document::MORPH_ALIAS => \Platform\Docs\Models\Document::class,
         ]);
 
+        \Platform\Docs\Services\DocsNotifier::registerTypes();
+
         // EntityLinkProvider registrieren (lose Kopplung mit dem Organization-Modul)
         try {
             resolve(\Platform\Organization\Services\EntityLinkRegistry::class)
@@ -235,6 +237,10 @@ class DocsServiceProvider extends ServiceProvider
                 \Platform\Docs\Tools\ListLinksDocsTool::class,
                 \Platform\Docs\Tools\CreateLinkDocsTool::class,
                 \Platform\Docs\Tools\DeleteLinkDocsTool::class,
+                \Platform\Docs\Tools\ListCommentsDocsTool::class,
+                \Platform\Docs\Tools\CreateCommentDocsTool::class,
+                \Platform\Docs\Tools\UpdateCommentDocsTool::class,
+                \Platform\Docs\Tools\DeleteCommentDocsTool::class,
                 \Platform\Docs\Tools\GuideDocsTool::class,
             ] as $tool) {
                 $registry->register(new $tool());

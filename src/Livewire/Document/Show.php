@@ -10,6 +10,8 @@ use Platform\Docs\Models\Block;
 use Platform\Docs\Models\Document;
 use Platform\Docs\Services\DocumentService;
 use Platform\Docs\Models\DocumentVersion;
+use Platform\Docs\Models\Comment;
+use Platform\Docs\Services\CommentService;
 use Platform\Docs\Services\MarkdownBlocks;
 use Platform\Docs\Services\VersionService;
 
@@ -96,6 +98,51 @@ class Show extends Component
         $this->editing = false;
     }
 
+    public bool $showComments = false;
+
+    public string $newComment = '';
+
+    /** Block, an dem der nächste neue Thread hängt (leer = ganzes Dokument). */
+    public ?string $commentBlockId = null;
+
+    /** @var array<int,string> thread_id => Antworttext */
+    public array $replies = [];
+
+    public function toggleComments(): void
+    {
+        $this->showComments = ! $this->showComments;
+    }
+
+    public function commentOn(?string $blockId): void
+    {
+        $this->commentBlockId = $blockId ?: null;
+        $this->showComments = true;
+    }
+
+    public function addComment(): void
+    {
+        $this->validate(['newComment' => 'required|string|max:10000']);
+        app(CommentService::class)->add($this->document, Auth::id(), $this->newComment, $this->commentBlockId);
+        $this->newComment = '';
+        $this->commentBlockId = null;
+    }
+
+    public function reply(int $threadId): void
+    {
+        $text = trim($this->replies[$threadId] ?? '');
+        if ($text === '') {
+            return;
+        }
+        app(CommentService::class)->add($this->document, Auth::id(), $text, null, null, $threadId);
+        unset($this->replies[$threadId]);
+    }
+
+    public function resolveThread(int $threadId, bool $resolved = true): void
+    {
+        $thread = Comment::where('document_id', $this->document->id)->whereNull('parent_id')->findOrFail($threadId);
+        app(CommentService::class)->setResolved($thread, $resolved, Auth::id());
+    }
+
     public function setStatus(string $status): void
     {
         $this->document->update(['status' => DocumentStatus::from($status)]);
@@ -107,6 +154,8 @@ class Show extends Component
             'blocks' => $blocks = $this->document->blocks()->get(),
             'pendingCount' => $blocks->where('type', BlockType::PENDING)->count(),
             'statuses' => DocumentStatus::cases(),
+            'threads' => $this->showComments ? app(CommentService::class)->threads($this->document) : collect(),
+            'commentCounts' => Comment::where('document_id', $this->document->id)->whereNull('parent_id')->whereNull('resolved_at')->whereNotNull('block_id')->selectRaw('block_id, count(*) as n')->groupBy('block_id')->pluck('n', 'block_id'),
             'links' => $this->document->links()->get(),
             'versions' => $this->showVersions
                 ? DocumentVersion::where('document_id', $this->document->id)->orderByDesc('id')->limit(30)->get()

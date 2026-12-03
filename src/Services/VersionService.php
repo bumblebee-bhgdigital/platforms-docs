@@ -102,6 +102,16 @@ class VersionService
         ];
     }
 
+    /** Geänderte block_ids zwischen zwei Zuständen (state()): hinzugekommen, entfernt oder inhaltlich geändert. */
+    public function changedBlockIds(array $before, array $after): array
+    {
+        $a = collect($before['blocks'] ?? [])->keyBy('block_id');
+        $b = collect($after['blocks'] ?? [])->keyBy('block_id');
+        $changed = $b->filter(fn ($blk, $id) => $a->has($id) && $this->blockHash($blk) !== $this->blockHash($a[$id]))->keys();
+
+        return $b->keys()->diff($a->keys())->merge($a->keys()->diff($b->keys()))->merge($changed)->values()->all();
+    }
+
     public function latest(Document $doc): ?DocumentVersion
     {
         return DocumentVersion::query()->where('document_id', $doc->id)->orderByDesc('id')->first();

@@ -22,7 +22,7 @@ class BatchDocsTool implements ToolContract, ToolMetadataContract
     public function getDescription(): string
     {
         return 'POST /docs/batch - Operationen auf Blöcken, alle oder keine, mit Versionsprüfung. if_version = Version aus docs.documents.GET; bei Konflikt kommt VERSION_CONFLICT mit aktuellem Stand. '
-            .'Operationen: insert {after|before: block_id (sonst Ende), type, content}, replace {block_id, blocks:[{type,content}]} (z. B. Platzhalter ersetzen), delete {block_id}, move {block_id, after|before}, update_text {block_id, content}.';
+            .'Optional comment_id (+ reply, resolve): setzt die Bitte eines Kommentar-Threads um und verweist in der Antwort auf die Änderung. Operationen: insert {after|before: block_id (sonst Ende), type, content}, replace {block_id, blocks:[{type,content}]} (z. B. Platzhalter ersetzen), delete {block_id}, move {block_id, after|before}, update_text {block_id, content}.';
     }
 
     public function getSchema(): array
@@ -37,6 +37,9 @@ class BatchDocsTool implements ToolContract, ToolMetadataContract
                 'content' => ['type' => 'string'],
                 'blocks' => ['type' => 'array', 'items' => ['type' => 'object']],
             ]]],
+            'comment_id' => ['type' => 'integer', 'description' => 'Optional: Kommentar-Thread (docs.comments.GET), dessen Bitte diese Änderung umsetzt. Der Thread bekommt eine Antwort mit Verweis auf neue Version und geänderte Blöcke.'],
+            'reply' => ['type' => 'string', 'description' => 'Optional: Text der Antwort im Thread (comment_id).'],
+            'resolve' => ['type' => 'boolean', 'description' => 'Optional: Thread (comment_id) danach als erledigt markieren.'],
             'team_id' => ['type' => 'integer'],
         ]];
     }
@@ -55,8 +58,24 @@ class BatchDocsTool implements ToolContract, ToolMetadataContract
             if (! $doc) {
                 return ToolResult::error('NOT_FOUND', 'Dokument nicht gefunden.');
             }
+            $thread = null;
+            if (! empty($arguments['comment_id'])) {
+                $thread = \Platform\Docs\Models\Comment::where('document_id', $doc->id)->whereNull('parent_id')->find((int) $arguments['comment_id']);
+                if (! $thread) {
+                    return $this->validationError('comment_id ist kein Kommentar-Thread dieses Dokuments (docs.comments.GET). Es wurde nichts geändert.', $this->getSchema());
+                }
+            }
             try {
-                $doc = app(DocumentService::class)->applyBatch($doc, (int) $arguments['if_version'], $arguments['operations'], $context->user->id);
+                $versions = app(\Platform\Docs\Services\VersionService::class);
+                $before = $thread ? $versions->state($doc) : null;
+                $doc = \Illuminate\Support\Facades\DB::transaction(function () use ($doc, $arguments, $context, $thread, $versions, $before) {
+                    $doc = app(DocumentService::class)->applyBatch($doc, (int) $arguments['if_version'], $arguments['operations'], $context->user->id);
+                    if ($thread) {
+                        app(\Platform\Docs\Services\CommentService::class)->replyForChange($doc, $thread, $context->user->id, $arguments['reply'] ?? null, ! empty($arguments['resolve']), $versions->changedBlockIds($before, $versions->state($doc)), $doc->version);
+                    }
+
+                    return $doc;
+                });
             } catch (VersionConflict $e) {
                 return ToolResult::error('VERSION_CONFLICT', json_encode(['message' => $e->getMessage(), 'current_version' => $e->currentVersion, 'blocks' => $e->blocks], JSON_UNESCAPED_UNICODE));
             } catch (\InvalidArgumentException $e) {

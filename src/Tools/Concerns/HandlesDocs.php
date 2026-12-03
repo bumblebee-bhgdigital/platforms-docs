@@ -44,6 +44,17 @@ trait HandlesDocs
             ->first();
     }
 
+    /** Kommentar per comment_id innerhalb eines Dokuments des Teams (document_id Pflicht, damit Team-Zugriff geprüft wird). */
+    protected function findComment(array $arguments, int $teamId): ?\Platform\Docs\Models\Comment
+    {
+        $doc = $this->findDocument($arguments, $teamId);
+        if (! $doc || empty($arguments['comment_id'])) {
+            return null;
+        }
+
+        return \Platform\Docs\Models\Comment::where('document_id', $doc->id)->find((int) $arguments['comment_id']);
+    }
+
     protected function blockToArray(Block $b): array
     {
         return ['block_id' => $b->block_id, 'type' => $b->type->value, 'content' => $b->content, 'position' => $b->position];
@@ -66,6 +77,7 @@ trait HandlesDocs
             }
             $out['blocks'] = $blocks->map(fn (Block $b) => $this->blockToArray($b))->values()->all();
             $out['open_placeholders'] = $d->blocks()->where('type', 'pending')->count();
+            $out['open_comments'] = \Platform\Docs\Models\Comment::where('document_id', $d->id)->whereNull('parent_id')->whereNull('resolved_at')->count();
             $out['links'] = $d->links()->get()->map(fn ($l) => $this->linkToArray($l))->all();
         }
 
@@ -81,6 +93,31 @@ trait HandlesDocs
             'role' => $link->role,
             'created_at' => $link->created_at?->toIso8601String(),
         ];
+    }
+
+    protected function commentToArray(\Platform\Docs\Models\Comment $c, bool $withReplies = false): array
+    {
+        $out = [
+            'id' => $c->id,
+            'document_id' => $c->document_id,
+            'parent_id' => $c->parent_id,
+            'block_id' => $c->block_id,
+            'block_exists' => $c->block_id ? \Platform\Docs\Models\Block::where('document_id', $c->document_id)->where('block_id', $c->block_id)->exists() : null,
+            'anchor_text' => $c->anchor_text,
+            'body' => $c->body,
+            'author_user_id' => $c->created_by_user_id,
+            'author_name' => $c->relationLoaded('author') ? $c->author?->name : null,
+            'doc_version' => $c->doc_version,
+            'refs' => $c->refs,
+            'resolved' => $c->isRoot() ? $c->isResolved() : null,
+            'resolved_at' => $c->resolved_at?->toIso8601String(),
+            'created_at' => $c->created_at?->toIso8601String(),
+        ];
+        if ($withReplies) {
+            $out['replies'] = $c->replies->map(fn ($r) => $this->commentToArray($r))->all();
+        }
+
+        return $out;
     }
 
     protected function versionToArray(\Platform\Docs\Models\DocumentVersion $v): array
