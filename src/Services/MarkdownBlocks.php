@@ -81,6 +81,22 @@ class MarkdownBlocks
         return $out === [] ? '' : implode("\n\n", $out)."\n";
     }
 
+    /**
+     * Export eines ganzen Dokuments: Titel als H1 voran (außer include_title=false).
+     *
+     * @param iterable<array{type: BlockType|string, content: ?string}> $blocks
+     */
+    public static function renderDocument(string $title, iterable $blocks, bool $includeTitle = true): string
+    {
+        $body = self::render($blocks);
+        $title = trim(str_replace(["\r", "\n"], ' ', $title));
+        if (! $includeTitle || $title === '') {
+            return $body;
+        }
+
+        return '# '.$title."\n".($body === '' ? '' : "\n".$body);
+    }
+
     /** @param array<int, string> $lines */
     private static function classify(array $lines): array
     {

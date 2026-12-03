@@ -20,7 +20,7 @@ class ExportDocsTool implements ToolContract, ToolMetadataContract
 
     public function getDescription(): string
     {
-        return 'GET /docs/export - Dokument als Markdown (verlustfrei, Platzhalter als <!-- pending: … -->). PDF und Word folgen mit #1092.';
+        return 'GET /docs/export - Dokument als Markdown (Titel als H1 vorangestellt, include_title=false lässt ihn weg; Platzhalter als <!-- pending: … -->). PDF und Word folgen mit #1092.';
     }
 
     public function getSchema(): array
@@ -28,6 +28,7 @@ class ExportDocsTool implements ToolContract, ToolMetadataContract
         return ['type' => 'object', 'required' => ['document_id'], 'properties' => [
             'document_id' => ['type' => 'string'],
             'format' => ['type' => 'string', 'enum' => ['markdown']],
+            'include_title' => ['type' => 'boolean', 'description' => 'Titel als H1 voranstellen (Default true).'],
             'team_id' => ['type' => 'integer'],
         ]];
     }
@@ -47,7 +48,7 @@ class ExportDocsTool implements ToolContract, ToolMetadataContract
                 return ToolResult::error('NOT_FOUND', 'Dokument nicht gefunden.');
             }
 
-            return ToolResult::success(['format' => 'markdown', 'version' => $doc->version, 'content' => MarkdownBlocks::render($doc->blocks()->get()->map(fn ($b) => ['type' => $b->type, 'content' => $b->content]))]);
+            return ToolResult::success(['format' => 'markdown', 'version' => $doc->version, 'title' => $doc->title, 'content' => MarkdownBlocks::renderDocument($doc->title, $doc->blocks()->get()->map(fn ($b) => ['type' => $b->type, 'content' => $b->content]), (bool) ($arguments['include_title'] ?? true))]);
         } catch (\Throwable $e) {
             return ToolResult::error('EXECUTION_ERROR', 'Fehler beim Export: '.$e->getMessage());
         }

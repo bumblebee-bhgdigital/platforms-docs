@@ -213,6 +213,11 @@ class DocsServiceProvider extends ServiceProvider
                 \Platform\Docs\Tools\CreateDocsTool::class,
                 \Platform\Docs\Tools\BatchDocsTool::class,
                 \Platform\Docs\Tools\ExportDocsTool::class,
+                \Platform\Docs\Tools\UpdateDocsTool::class,
+                \Platform\Docs\Tools\DeleteDocsTool::class,
+                \Platform\Docs\Tools\RestoreDocsTool::class,
+                \Platform\Docs\Tools\DuplicateDocsTool::class,
+                \Platform\Docs\Tools\PreviewDocsTool::class,
                 \Platform\Docs\Tools\GuideDocsTool::class,
             ] as $tool) {
                 $registry->register(new $tool());

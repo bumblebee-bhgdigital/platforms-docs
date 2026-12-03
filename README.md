@@ -237,3 +237,22 @@ Dieses Template ist so strukturiert, dass LLMs es verstehen können:
 **Livewire Components nicht gefunden:**
 - Service Provider registriert? → Prüfe `composer.json`
 - `composer dump-autoload` ausgeführt?
+
+## MCP-Tools (Präfix = Modul-Key `docs`)
+
+Anleitung für Agenten: `docs.guide.GET` (optional `topic`). Alle Tools akzeptieren `team_id` (Default: aktuelles Team) und adressieren Dokumente über `document_id` (ID oder UUID).
+
+| Tool | Zweck |
+|------|-------|
+| `docs.documents.GET` | Liste / ganzes Dokument mit Block-IDs, Version, offenen Platzhaltern |
+| `docs.documents.POST` | Anlegen (Gerüst mit Platzhaltern oder Markdown-Import) |
+| `docs.documents.PUT` | Titel und Status ändern |
+| `docs.documents.DELETE` | Soft-Delete; `docs.documents.restore.POST` stellt wieder her |
+| `docs.documents.duplicate.POST` | Kopie als Entwurf (neue block_ids) |
+| `docs.documents.batch.POST` | Atomare Blockoperationen mit `if_version` |
+| `docs.documents.export.GET` | Export (Markdown, Titel als H1) |
+| `docs.preview.GET` | Prüfung: Probleme je Block, Gliederung, Kennzahlen |
+
+## Tests
+
+`tests/run-in-app.sh tests/Feature/<Test>.php` führt Feature-Tests in der Verifikations-App `/app` aus (sqlite `:memory:`, nie die Live-DB).
