@@ -7,7 +7,7 @@ use Platform\Docs\Enums\BlockType;
 /**
  * Markdown <-> Block-Liste (reine Funktionen, ohne DB).
  * Block = ['type' => BlockType, 'content' => string]. Verlustfrei für die
- * unterstützten Typen: heading, paragraph, list, code, quote, divider.
+ * unterstützten Typen: heading, paragraph, list, code, quote, divider, table.
  */
 class MarkdownBlocks
 {
@@ -79,6 +79,8 @@ class MarkdownBlocks
         $type = BlockType::PARAGRAPH;
         if (preg_match('/^(\s*([-*+]|\d+\.) )/', $lines[0])) {
             $type = BlockType::LIST;
+        } elseif (count($lines) >= 2 && str_starts_with(ltrim($lines[0]), '|') && preg_match('/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/', $lines[1])) {
+            $type = BlockType::TABLE;
         } elseif (str_starts_with($lines[0], '>')) {
             $type = BlockType::QUOTE;
         }
