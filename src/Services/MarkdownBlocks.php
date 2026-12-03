@@ -43,6 +43,11 @@ class MarkdownBlocks
                 $flush();
                 continue;
             }
+            if (preg_match('/^<!-- pending: (.*) -->$/', trim($line), $m)) {
+                $flush();
+                $blocks[] = ['type' => BlockType::PENDING, 'content' => $m[1]];
+                continue;
+            }
             if (preg_match('/^#{1,6} /', $line)) {
                 $flush();
                 $blocks[] = ['type' => BlockType::HEADING, 'content' => $line];
@@ -66,7 +71,11 @@ class MarkdownBlocks
         $out = [];
         foreach ($blocks as $b) {
             $type = $b['type'] instanceof BlockType ? $b['type'] : BlockType::from($b['type']);
-            $out[] = $type === BlockType::DIVIDER ? '---' : (string) ($b['content'] ?? '');
+            $out[] = match ($type) {
+                BlockType::DIVIDER => '---',
+                BlockType::PENDING => '<!-- pending: '.str_replace(["\r", "\n"], ' ', (string) ($b['content'] ?? '')).' -->',
+                default => (string) ($b['content'] ?? ''),
+            };
         }
 
         return $out === [] ? '' : implode("\n\n", $out)."\n";
