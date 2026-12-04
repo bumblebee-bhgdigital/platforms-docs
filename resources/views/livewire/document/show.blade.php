@@ -14,6 +14,9 @@
                 <x-nx-button variant="secondary" size="sm" wire:click="toggleEdit">Bearbeiten</x-nx-button>
             @endif
             <x-nx-button variant="ghost" size="sm" wire:click="toggleVersions">Versionen</x-nx-button>
+            @foreach(['pdf' => 'PDF', 'docx' => 'Word', 'markdown' => 'Markdown'] as $fmt => $label)
+                <a href="{{ route('docs.documents.export', ['document' => $document->uuid, 'format' => $fmt]) }}" class="text-sm text-[color:var(--nx-muted)] hover:underline">{{ $label }}</a>
+            @endforeach
             <x-nx-button variant="ghost" size="sm" wire:click="toggleComments">Kommentare</x-nx-button>
         </x-ui-page-actionbar>
     </x-slot>

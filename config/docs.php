@@ -94,4 +94,13 @@ return [
         'auto_minutes' => 15,
         'keep_auto' => 100,
     ],
+
+    /**
+     * Export (siehe Services/DocumentExporter)
+     * logo: Pfad zum Logo für den PDF-Kopf (Default: public/logo.png); footer: Text der Fußzeile.
+     */
+    'export' => [
+        'logo' => null,
+        'footer' => env('DOCS_EXPORT_FOOTER', 'BHG Digital'),
+    ],
 ];

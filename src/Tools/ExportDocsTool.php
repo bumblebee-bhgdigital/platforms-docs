@@ -6,7 +6,7 @@ use Platform\Core\Contracts\ToolContext;
 use Platform\Core\Contracts\ToolContract;
 use Platform\Core\Contracts\ToolMetadataContract;
 use Platform\Core\Contracts\ToolResult;
-use Platform\Docs\Services\MarkdownBlocks;
+use Platform\Docs\Services\DocumentExporter;
 use Platform\Docs\Tools\Concerns\HandlesDocs;
 
 class ExportDocsTool implements ToolContract, ToolMetadataContract
@@ -20,15 +20,15 @@ class ExportDocsTool implements ToolContract, ToolMetadataContract
 
     public function getDescription(): string
     {
-        return 'GET /docs/export - Dokument als Markdown (Titel als H1 vorangestellt, include_title=false lässt ihn weg; tab_id=… exportiert nur diesen Tab, sonst alle Tabs (bei mehreren Tabs mit <!-- tab: Titel -->-Markern); Platzhalter als <!-- pending: … -->). PDF und Word folgen mit #1092.';
+        return 'GET /docs/export - Dokument als Markdown (Titel als H1 vorangestellt, include_title=false lässt ihn weg; tab_id=… exportiert nur diesen Tab, sonst alle Tabs mit <!-- tab: Titel -->-Markern; Platzhalter als <!-- pending: … -->), PDF (Logo, Fußzeile, Seitenzahlen) oder Word (.docx). PDF/Word kommen Base64-kodiert in content_base64 und enthalten immer das ganze Dokument.';
     }
 
     public function getSchema(): array
     {
         return ['type' => 'object', 'required' => ['document_id'], 'properties' => [
             'document_id' => ['type' => 'string'],
-            'format' => ['type' => 'string', 'enum' => ['markdown']],
-            'tab_id' => ['type' => 'string', 'description' => 'Nur diesen Tab exportieren (Default: ganzes Dokument).'],
+            'format' => ['type' => 'string', 'enum' => DocumentExporter::FORMATS, 'description' => 'markdown (Default), pdf oder docx.'],
+            'tab_id' => ['type' => 'string', 'description' => 'Nur diesen Tab exportieren (nur Markdown; Default: ganzes Dokument).'],
             'include_title' => ['type' => 'boolean', 'description' => 'Titel als H1 voranstellen (Default true).'],
             'team_id' => ['type' => 'integer'],
         ]];
@@ -41,12 +41,21 @@ class ExportDocsTool implements ToolContract, ToolMetadataContract
             if ($error) {
                 return $error;
             }
-            if (empty($arguments['document_id']) || (($arguments['format'] ?? 'markdown') !== 'markdown')) {
-                return $this->validationError('document_id ist Pflicht; format aktuell nur "markdown".', $this->getSchema());
+            $format = $arguments['format'] ?? 'markdown';
+            if (empty($arguments['document_id']) || ! in_array($format, DocumentExporter::FORMATS, true)) {
+                return $this->validationError('document_id ist Pflicht; format: markdown, pdf oder docx.', $this->getSchema());
             }
             $doc = $this->findDocument($arguments, $team->id);
             if (! $doc) {
                 return ToolResult::error('NOT_FOUND', 'Dokument nicht gefunden.');
+            }
+
+            if ($format !== 'markdown') {
+                $file = app(DocumentExporter::class)->export($doc, $format, (bool) ($arguments['include_title'] ?? true));
+                $result = ['format' => $format, 'version' => $doc->version, 'title' => $doc->title, 'filename' => $file['filename'], 'mime' => $file['mime']];
+                $result += ['content_base64' => base64_encode($file['content'])];
+
+                return ToolResult::success($result);
             }
 
             $tabs = $doc->tabs()->get();

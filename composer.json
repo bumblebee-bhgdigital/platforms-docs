@@ -9,7 +9,9 @@
             "email": "team@platform.com"
         }
     ],
-    "require": {},
+    "require": {
+        "barryvdh/laravel-dompdf": "^2.0||^3.0"
+    },
     "autoload": {
         "psr-4": {
             "Platform\\Docs\\": "src/"

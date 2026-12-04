@@ -31,6 +31,17 @@ Route::get('/', Dashboard::class)->name('docs.dashboard');
 
 Route::get('/documents/{document:uuid}', Show::class)->name('docs.documents.show');
 
+Route::get('/documents/{document:uuid}/export/{format}', function (\Platform\Docs\Models\Document $document, string $format) {
+    abort_unless($document->team_id === auth()->user()->currentTeam->id, 404);
+    abort_unless(in_array($format, \Platform\Docs\Services\DocumentExporter::FORMATS, true), 404);
+    $file = app(\Platform\Docs\Services\DocumentExporter::class)->export($document, $format);
+
+    return response($file['content'], 200, [
+        'Content-Type' => $file['mime'],
+        'Content-Disposition' => 'attachment; filename="'.$file['filename'].'"',
+    ]);
+})->name('docs.documents.export');
+
 /**
  * nx-Showcase Route
  *
