@@ -256,6 +256,7 @@ Anleitung für Agenten: `docs.guide.GET` (optional `topic`). Alle Tools akzeptie
 | `docs.versions.restore.POST` | Wiederherstellen (umkehrbar, block_ids stabil) |
 | `docs.links.GET` / `.POST` / `.DELETE` | Dokumente an Kontexte hängen (Morph-Alias + ID, Rolle); am Objekt abfragbar |
 | `docs.comments.GET` / `.POST` / `.PUT` / `.DELETE` | Kommentar-Threads (Dokument/Block/Textstelle), Antworten, erledigen; `batch.POST` mit `comment_id` verweist auf die Änderung |
+| Datenblöcke (`type` in `batch.POST`/Dokument-Inhalt) | `table` (Markdown-Tabelle), `chart` (JSON: kind bar\|line, labels, series), `date`, `mention` (user\|agent, Benachrichtigung bei Personen), `reference` (Morph-Alias + ID, Live-Titel) |
 | `docs.preview.GET` | Prüfung: Probleme je Block, Gliederung, Kennzahlen |
 
 ## Datenmodell

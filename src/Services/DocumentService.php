@@ -75,7 +75,7 @@ class DocumentService
                     'document_id' => $doc->id,
                     'tab_id' => $pending->tab_id,
                     'type' => $type,
-                    'content' => (string) $b['content'],
+                    'content' => DataBlocks::normalize($type, (string) $b['content']),
                     'position' => $pos++,
                 ]));
             }
@@ -130,6 +130,7 @@ class DocumentService
             $list = $all->where('tab_id', $tab->tab_id)->values()->all();
             $removed = [];
             $dirty = [];
+            $before = collect($list)->pluck('block_id')->all();
 
             $indexOf = function (string $id) use (&$list, $tab): int {
                 foreach ($list as $i => $b) {
@@ -152,7 +153,7 @@ class DocumentService
             $make = function (array $b): Block {
                 $type = ($b['type'] ?? 'paragraph') instanceof BlockType ? $b['type'] : BlockType::from($b['type'] ?? 'paragraph');
 
-                return new Block(['document_id' => null, 'type' => $type, 'content' => (string) ($b['content'] ?? '')]);
+                return new Block(['document_id' => null, 'type' => $type, 'content' => DataBlocks::normalize($type, (string) ($b['content'] ?? ''))]);
             };
 
             foreach ($ops as $n => $op) {
@@ -185,7 +186,7 @@ class DocumentService
                             break;
                         case 'update_text':
                             $i = $indexOf((string) ($op['block_id'] ?? ''));
-                            $list[$i]->content = (string) ($op['content'] ?? '');
+                            $list[$i]->content = DataBlocks::normalize($list[$i]->type, (string) ($op['content'] ?? ''));
                             break;
                         default:
                             throw new \InvalidArgumentException('Unbekannte Operation.');
@@ -211,9 +212,26 @@ class DocumentService
                 }
             }
             $locked->update(['version' => $locked->version + 1]);
+            $this->notifyMentions($locked, array_filter($list, fn (Block $b) => $b->type === BlockType::MENTION && ! in_array($b->block_id, $before, true)), $userId);
 
             return $locked->refresh();
         });
+    }
+
+    /** Neue @Personen-Erwähnungen benachrichtigen (Agenten haben keinen Posteingang). */
+    private function notifyMentions(Document $doc, array $blocks, ?int $userId): void
+    {
+        $ids = [];
+        foreach ($blocks as $b) {
+            $d = DataBlocks::decode($b->content);
+            if (($d['kind'] ?? null) === 'user') {
+                $ids[] = (int) $d['id'];
+            }
+        }
+        $ids = array_values(array_diff(array_unique($ids), [(int) $userId]));
+        if ($ids !== []) {
+            app(DocsNotifier::class)->notify(DocsNotifier::TYPE_MENTION, $doc, $ids, 'Du wurdest in einem Dokument erwähnt', 'Dokument „'.$doc->title.'“');
+        }
     }
 
     /** Dokument samt Blöcken kopieren (neue Block-IDs, Entwurf, Version 1). */
@@ -289,7 +307,7 @@ class DocumentService
                 'document_id' => $locked->id,
                 'tab_id' => $tab->tab_id,
                 'type' => $type,
-                'content' => $content,
+                'content' => DataBlocks::normalize($type, $content),
                 'position' => $after + 1,
             ]);
             $locked->update(['version' => $locked->version + 1]);

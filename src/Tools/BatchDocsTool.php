@@ -34,7 +34,7 @@ class BatchDocsTool implements ToolContract, ToolMetadataContract
             'operations' => ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['op'], 'properties' => [
                 'op' => ['type' => 'string', 'enum' => ['insert', 'replace', 'delete', 'move', 'update_text']],
                 'block_id' => ['type' => 'string'], 'after' => ['type' => 'string'], 'before' => ['type' => 'string'],
-                'type' => ['type' => 'string', 'description' => 'heading|paragraph|list|code|quote|divider|table|pending'],
+                'type' => ['type' => 'string', 'description' => 'heading|paragraph|list|code|quote|divider|table|chart|date|mention|reference|pending'],
                 'content' => ['type' => 'string'],
                 'blocks' => ['type' => 'array', 'items' => ['type' => 'object']],
             ]]],
