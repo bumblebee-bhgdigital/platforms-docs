@@ -258,6 +258,16 @@ Anleitung für Agenten: `docs.guide.GET` (optional `topic`). Alle Tools akzeptie
 | `docs.comments.GET` / `.POST` / `.PUT` / `.DELETE` | Kommentar-Threads (Dokument/Block/Textstelle), Antworten, erledigen; `batch.POST` mit `comment_id` verweist auf die Änderung |
 | `docs.preview.GET` | Prüfung: Probleme je Block, Gliederung, Kennzahlen |
 
+## Datenmodell
+
+- `docs_documents`: Dokument (uuid, team_id, title, status draft|done|archived, version – steigt mit jeder Änderung, Soft-Delete)
+- `docs_blocks`: geordnete Blöcke (block_id = stabile ULID, type heading|paragraph|list|code|quote|divider|table|pending, content als Markdown-Text, position)
+- `docs_document_versions`: Schnappschüsse (kind auto|manual|before_restore, label)
+- `docs_document_links`: Verknüpfung Dokument ↔ Kontext (Morph-Alias linkable_type + linkable_id, role)
+- `docs_comments`: Threads am Dokument/Block (parent_id für Antworten, anchor_text, resolved_at)
+
+Arbeitsweise für Agenten: Gerüst anlegen (`docs.documents.POST` mit `placeholders`), mit `docs.documents.GET` Block-IDs und Version lesen, per `docs.documents.batch.POST` mit `if_version` füllen, mit `docs.links.POST` an den Kontext hängen, mit `docs.documents.export.GET` exportieren (aktuell Markdown; PDF/Word folgen mit #1092). Bei fehlenden oder falschen Parametern antworten die Tools mit `VALIDATION_ERROR` und dem erwarteten Schema.
+
 ## Tests
 
 `tests/run-in-app.sh tests/Feature/<Test>.php` führt Feature-Tests in der Verifikations-App `/app` aus (sqlite `:memory:`, nie die Live-DB).
