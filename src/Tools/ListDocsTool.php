@@ -22,7 +22,7 @@ class ListDocsTool implements ToolContract, ToolMetadataContract
     {
         return 'GET /docs - Dokumente des Teams. Ohne document_id: Liste (Filter status=draft|done|archived, search, limit/offset). '
             .'Mit document_id (ID oder UUID): ganzes Dokument MIT Block-IDs, Version und Zahl offener Platzhalter; block_ids=[...] liefert nur diese Blöcke. '
-            .'Platzhalter-Liste: only_pending=true.';
+            .'Jeder Block nennt seinen tab_id; tab_id=… liefert nur einen Tab. Platzhalter-Liste: only_pending=true.';
     }
 
     public function getSchema(): array
@@ -30,6 +30,7 @@ class ListDocsTool implements ToolContract, ToolMetadataContract
         return ['type' => 'object', 'properties' => [
             'document_id' => ['type' => 'string', 'description' => 'ID oder UUID eines Dokuments.'],
             'block_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Nur diese Blöcke zurückgeben.'],
+            'tab_id' => ['type' => 'string', 'description' => 'Nur Blöcke dieses Tabs (tab_id aus docs.tabs.GET / document.tabs).'],
             'only_pending' => ['type' => 'boolean', 'description' => 'Nur offene Platzhalter-Blöcke (type=pending).'],
             'status' => ['type' => 'string', 'description' => 'Filter in der Liste.'],
             'search' => ['type' => 'string', 'description' => 'Suche im Titel.'],
@@ -57,7 +58,7 @@ class ListDocsTool implements ToolContract, ToolMetadataContract
                     $only = $doc->blocks()->where('type', 'pending')->pluck('block_id')->all() ?: ['-'];
                 }
 
-                return ToolResult::success(['document' => $this->documentToArray($doc, true, $only)]);
+                return ToolResult::success(['document' => $this->documentToArray($doc, true, $only, $arguments['tab_id'] ?? null)]);
             }
             $q = Document::query()->where('team_id', $team->id);
             if (! empty($arguments['status'])) {

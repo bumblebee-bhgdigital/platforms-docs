@@ -35,6 +35,39 @@ class Show extends Component
         $this->contents = $document->blocks->pluck('content', 'block_id')->map(fn ($c) => (string) $c)->all();
     }
 
+    /** Aktiver Tab (tab_id); leer = erster Tab. */
+    public ?string $activeTab = null;
+
+    public string $newTabTitle = '';
+
+    public function selectTab(string $tabId): void
+    {
+        $this->activeTab = $this->document->tabs()->where('tab_id', $tabId)->value('tab_id') ?? $this->activeTab;
+    }
+
+    public function addTab(): void
+    {
+        $this->validate(['newTabTitle' => 'required|string|max:255']);
+        $tab = app(DocumentService::class)->createTab($this->document, $this->newTabTitle, Auth::id());
+        $this->document->refresh();
+        $this->newTabTitle = '';
+        $this->activeTab = $tab->tab_id;
+    }
+
+    public function deleteTab(string $tabId): void
+    {
+        try {
+            app(DocumentService::class)->deleteTab($this->document, $tabId, Auth::id());
+        } catch (\InvalidArgumentException $e) {
+            $this->addError('newTabTitle', $e->getMessage());
+
+            return;
+        }
+        $this->document->refresh();
+        $this->activeTab = null;
+        $this->contents = $this->document->blocks->pluck('content', 'block_id')->map(fn ($c) => (string) $c)->all();
+    }
+
     public function toggleEdit(): void
     {
         $this->editing = ! $this->editing;
@@ -51,7 +84,10 @@ class Show extends Component
 
     public function addBlock(): void
     {
-        $block = app(DocumentService::class)->appendBlock($this->document, Auth::id());
+        // Wie in render(): ohne (gültigen) aktiven Tab gilt der erste Tab
+        $tabs = $this->document->tabs()->get();
+        $tabId = ($tabs->firstWhere('tab_id', $this->activeTab) ?? $tabs->first())?->tab_id;
+        $block = app(DocumentService::class)->appendBlock($this->document, Auth::id(), tabId: $tabId);
         $this->document->refresh();
         $this->contents[$block->block_id] = '';
         $this->editing = true;
@@ -151,7 +187,9 @@ class Show extends Component
     public function render()
     {
         return view('docs::livewire.document.show', [
-            'blocks' => $blocks = $this->document->blocks()->get(),
+            'tabs' => $tabs = $this->document->tabs()->get(),
+            'currentTab' => $current = $tabs->firstWhere('tab_id', $this->activeTab) ?? $tabs->first(),
+            'blocks' => $blocks = $this->document->blocks()->get()->where('tab_id', $current?->tab_id),
             'pendingCount' => $blocks->where('type', BlockType::PENDING)->count(),
             'statuses' => DocumentStatus::cases(),
             'threads' => $this->showComments ? app(CommentService::class)->threads($this->document) : collect(),
