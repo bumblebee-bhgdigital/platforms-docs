@@ -204,6 +204,12 @@ class DocumentExporter
                 return $out;
             case BlockType::TABLE:
                 return $this->tableXml($content);
+            case BlockType::CHART:
+                return $this->tableXml(DataBlocks::toMarkdown($type, $content));
+            case BlockType::DATE:
+            case BlockType::MENTION:
+            case BlockType::REFERENCE:
+                return '<w:p>'.$this->runs(DataBlocks::toMarkdown($type, $content)).'</w:p>';
             default:
                 $text = implode(' ', array_map('trim', preg_split('/\R/', $content) ?: []));
 
