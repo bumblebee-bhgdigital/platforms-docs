@@ -14,7 +14,7 @@ class Block extends Model
 {
     protected $table = 'docs_blocks';
 
-    protected $fillable = ['block_id', 'document_id', 'type', 'content', 'position'];
+    protected $fillable = ['block_id', 'document_id', 'tab_id', 'type', 'content', 'position'];
 
     protected $casts = [
         'type' => BlockType::class,
@@ -26,6 +26,11 @@ class Block extends Model
         static::creating(function (self $model) {
             if (empty($model->block_id)) {
                 $model->block_id = (string) new Ulid();
+            }
+            // Ohne Angabe landet der Block im ersten Tab des Dokuments
+            if (empty($model->tab_id) && $model->document_id) {
+                $model->tab_id = Tab::query()->where('document_id', $model->document_id)->orderBy('position')->value('tab_id')
+                    ?? Tab::create(['document_id' => $model->document_id, 'title' => Tab::DEFAULT_TITLE, 'position' => 1])->tab_id;
             }
         });
     }

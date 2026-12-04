@@ -111,6 +111,21 @@
             <div class="text-sm text-amber-600">{{ $pendingCount }} offene Platzhalter</div>
         @endif
 
+        <div class="flex flex-wrap items-center gap-2">
+            @foreach($tabs as $tab)
+                <x-nx-button size="sm" :variant="$currentTab->tab_id === $tab->tab_id ? 'primary' : 'ghost'"
+                             wire:click="selectTab('{{ $tab->tab_id }}')" wire:key="tab-{{ $tab->tab_id }}">{{ $tab->title }}</x-nx-button>
+            @endforeach
+            <input type="text" wire:model="newTabTitle" placeholder="Neuer Tab …"
+                   class="rounded border border-[color:var(--nx-line)] bg-transparent p-1 text-sm" />
+            <x-nx-button variant="ghost" size="sm" wire:click="addTab">Tab anlegen</x-nx-button>
+            @if($tabs->count() > 1)
+                <x-nx-button variant="ghost" size="sm" wire:click="deleteTab('{{ $currentTab->tab_id }}')"
+                             wire:confirm="Tab samt Blöcken löschen?">Tab löschen</x-nx-button>
+            @endif
+            @error('newTabTitle')<span class="text-xs text-red-600">{{ $message }}</span>@enderror
+        </div>
+
         <x-nx-card>
             @forelse($blocks as $block)
                 <div class="py-2" wire:key="block-{{ $block->block_id }}">

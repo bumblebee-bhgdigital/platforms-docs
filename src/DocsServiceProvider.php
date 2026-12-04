@@ -241,6 +241,10 @@ class DocsServiceProvider extends ServiceProvider
                 \Platform\Docs\Tools\CreateCommentDocsTool::class,
                 \Platform\Docs\Tools\UpdateCommentDocsTool::class,
                 \Platform\Docs\Tools\DeleteCommentDocsTool::class,
+                \Platform\Docs\Tools\ListTabsDocsTool::class,
+                \Platform\Docs\Tools\CreateTabDocsTool::class,
+                \Platform\Docs\Tools\UpdateTabDocsTool::class,
+                \Platform\Docs\Tools\DeleteTabDocsTool::class,
                 \Platform\Docs\Tools\GuideDocsTool::class,
             ] as $tool) {
                 $registry->register(new $tool());

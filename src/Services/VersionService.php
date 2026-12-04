@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Platform\Docs\Models\Block;
 use Platform\Docs\Models\Document;
 use Platform\Docs\Models\DocumentVersion;
+use Platform\Docs\Models\Tab;
 
 /**
  * Versionen eines Dokuments (Vorbild: Slides VersionService). Vor jeder Änderung sichert checkpoint() den bisherigen Stand;
@@ -61,10 +62,26 @@ class VersionService
             $last = $this->latest($locked);
             $backup = $this->snapshot($locked, DocumentVersion::KIND_BEFORE_RESTORE, 'Vor Wiederherstellung von Version #'.$version->id, $by, $last) ?? $last;
 
+            // Tabs angleichen (ältere Schnappschüsse ohne Tabs: alles in den ersten Tab)
+            $tabRows = Tab::where('document_id', $locked->id)->get()->keyBy('tab_id');
+            $firstTab = $tabRows->sortBy('position')->first()?->tab_id;
+            $snapTabs = $snap['tabs'] ?? [];
+            foreach ($snapTabs as $t) {
+                $fields = ['title' => $t['title'], 'position' => (int) $t['position']];
+                if ($row = $tabRows->get($t['tab_id'])) {
+                    $row->update($fields);
+                } else {
+                    Tab::create($fields + ['document_id' => $locked->id, 'tab_id' => $t['tab_id']]);
+                }
+            }
+            $snapTabIds = array_column($snapTabs, 'tab_id');
+            $fallbackTab = $snapTabIds ? null : $firstTab;
+
             $current = Block::where('document_id', $locked->id)->get()->keyBy('block_id');
             $keep = [];
             foreach ($snap['blocks'] ?? [] as $b) {
-                $fields = ['type' => $b['type'], 'content' => $b['content'] ?? '', 'position' => (int) $b['position']];
+                $tabId = in_array($b['tab_id'] ?? null, $snapTabIds, true) ? $b['tab_id'] : ($fallbackTab ?? $snapTabIds[0] ?? $firstTab);
+                $fields = ['tab_id' => $tabId, 'type' => $b['type'], 'content' => $b['content'] ?? '', 'position' => (int) $b['position']];
                 if ($row = $current->get($b['block_id'])) {
                     $row->update($fields);
                 } else {
@@ -76,6 +93,9 @@ class VersionService
                 if (! in_array($id, $keep, true)) {
                     $row->delete();
                 }
+            }
+            if ($snapTabs) {
+                Tab::where('document_id', $locked->id)->whereNotIn('tab_id', $snapTabIds)->delete();
             }
             $title = $snap['document']['title'] ?? null;
             $locked->update(['title' => $title !== null && $title !== '' ? $title : $locked->title, 'version' => $locked->version + 1]);
@@ -122,8 +142,10 @@ class VersionService
     {
         return [
             'document' => ['title' => $doc->title],
+            'tabs' => Tab::query()->where('document_id', $doc->id)->orderBy('position')->orderBy('id')->get()
+                ->map(fn ($t) => ['tab_id' => $t->tab_id, 'title' => $t->title, 'position' => (int) $t->position])->values()->all(),
             'blocks' => Block::query()->where('document_id', $doc->id)->orderBy('position')->orderBy('id')->get()
-                ->map(fn ($b) => ['block_id' => $b->block_id, 'type' => $b->type->value, 'content' => (string) $b->content, 'position' => (int) $b->position])
+                ->map(fn ($b) => ['block_id' => $b->block_id, 'type' => $b->type->value, 'content' => (string) $b->content, 'position' => (int) $b->position, 'tab_id' => $b->tab_id])
                 ->values()->all(),
         ];
     }
