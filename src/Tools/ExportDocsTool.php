@@ -7,6 +7,7 @@ use Platform\Core\Contracts\ToolContract;
 use Platform\Core\Contracts\ToolMetadataContract;
 use Platform\Core\Contracts\ToolResult;
 use Platform\Docs\Services\DocumentExporter;
+use Platform\Docs\Services\MarkdownBlocks;
 use Platform\Docs\Tools\Concerns\HandlesDocs;
 
 class ExportDocsTool implements ToolContract, ToolMetadataContract
