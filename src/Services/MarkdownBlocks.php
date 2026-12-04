@@ -70,6 +70,11 @@ class MarkdownBlocks
     {
         $out = [];
         foreach ($blocks as $b) {
+            if (isset($b['tab'])) {
+                // Tab-Grenze beim Export ganzer Dokumente mit mehreren Tabs
+                $out[] = '<!-- tab: '.str_replace(["\r", "\n"], ' ', (string) $b['tab']).' -->';
+                continue;
+            }
             $type = $b['type'] instanceof BlockType ? $b['type'] : BlockType::from($b['type']);
             $out[] = match ($type) {
                 BlockType::DIVIDER => '---',

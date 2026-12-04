@@ -108,12 +108,36 @@
         @endif
 
         @if($pendingCount > 0)
-            <div class="text-sm text-amber-600">{{ $pendingCount }} offene Platzhalter</div>
+            <div class="text-sm text-amber-600">
+                {{ $pendingCount }} offene Platzhalter
+                <ul class="ml-4 list-disc">
+                    @foreach($pendingBlocks as $p)
+                        <li wire:key="pending-{{ $p->block_id }}">
+                            <a href="#block-{{ $p->block_id }}" wire:click="selectTab('{{ $p->tab_id }}')" class="hover:underline">{{ $p->content }}</a>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
         @endif
+
+        <div class="flex flex-wrap items-center gap-2">
+            @foreach($tabs as $tab)
+                <x-nx-button size="sm" :variant="$currentTab->tab_id === $tab->tab_id ? 'primary' : 'ghost'"
+                             wire:click="selectTab('{{ $tab->tab_id }}')" wire:key="tab-{{ $tab->tab_id }}">{{ $tab->title }}</x-nx-button>
+            @endforeach
+            <input type="text" wire:model="newTabTitle" placeholder="Neuer Tab …"
+                   class="rounded border border-[color:var(--nx-line)] bg-transparent p-1 text-sm" />
+            <x-nx-button variant="ghost" size="sm" wire:click="addTab">Tab anlegen</x-nx-button>
+            @if($tabs->count() > 1)
+                <x-nx-button variant="ghost" size="sm" wire:click="deleteTab('{{ $currentTab->tab_id }}')"
+                             wire:confirm="Tab samt Blöcken löschen?">Tab löschen</x-nx-button>
+            @endif
+            @error('newTabTitle')<span class="text-xs text-red-600">{{ $message }}</span>@enderror
+        </div>
 
         <x-nx-card>
             @forelse($blocks as $block)
-                <div class="py-2" wire:key="block-{{ $block->block_id }}">
+                <div class="py-2" id="block-{{ $block->block_id }}" wire:key="block-{{ $block->block_id }}">
                     @if($block->type === \Platform\Docs\Enums\BlockType::PENDING)
                         <div class="rounded border border-dashed border-amber-500 bg-amber-500/5 p-3 text-sm">
                             <div class="mb-1 font-medium text-amber-600">Offen: {{ $block->content }}</div>

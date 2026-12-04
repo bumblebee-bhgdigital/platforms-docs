@@ -20,7 +20,7 @@ class ExportDocsTool implements ToolContract, ToolMetadataContract
 
     public function getDescription(): string
     {
-        return 'GET /docs/export - Dokument als Markdown (Titel als H1 vorangestellt, include_title=false lässt ihn weg; Platzhalter als <!-- pending: … -->). PDF und Word folgen mit #1092.';
+        return 'GET /docs/export - Dokument als Markdown (Titel als H1 vorangestellt, include_title=false lässt ihn weg; tab_id=… exportiert nur diesen Tab, sonst alle Tabs (bei mehreren Tabs mit <!-- tab: Titel -->-Markern); Platzhalter als <!-- pending: … -->). PDF und Word folgen mit #1092.';
     }
 
     public function getSchema(): array
@@ -28,6 +28,7 @@ class ExportDocsTool implements ToolContract, ToolMetadataContract
         return ['type' => 'object', 'required' => ['document_id'], 'properties' => [
             'document_id' => ['type' => 'string'],
             'format' => ['type' => 'string', 'enum' => ['markdown']],
+            'tab_id' => ['type' => 'string', 'description' => 'Nur diesen Tab exportieren (Default: ganzes Dokument).'],
             'include_title' => ['type' => 'boolean', 'description' => 'Titel als H1 voranstellen (Default true).'],
             'team_id' => ['type' => 'integer'],
         ]];
@@ -48,7 +49,25 @@ class ExportDocsTool implements ToolContract, ToolMetadataContract
                 return ToolResult::error('NOT_FOUND', 'Dokument nicht gefunden.');
             }
 
-            return ToolResult::success(['format' => 'markdown', 'version' => $doc->version, 'title' => $doc->title, 'content' => MarkdownBlocks::renderDocument($doc->title, $doc->blocks()->get()->map(fn ($b) => ['type' => $b->type, 'content' => $b->content]), (bool) ($arguments['include_title'] ?? true))]);
+            $tabs = $doc->tabs()->get();
+            if (! empty($arguments['tab_id'])) {
+                $tabs = $tabs->where('tab_id', (string) $arguments['tab_id'])->values();
+                if ($tabs->isEmpty()) {
+                    return ToolResult::error('NOT_FOUND', 'Tab nicht gefunden (docs.tabs.GET).');
+                }
+            }
+            $blocks = $doc->blocks()->get()->groupBy('tab_id');
+            $items = [];
+            foreach ($tabs as $t) {
+                if (empty($arguments['tab_id']) && $tabs->count() > 1) {
+                    $items[] = ['tab' => $t->title];
+                }
+                foreach ($blocks->get($t->tab_id, collect()) as $b) {
+                    $items[] = ['type' => $b->type, 'content' => $b->content];
+                }
+            }
+
+            return ToolResult::success(['format' => 'markdown', 'version' => $doc->version, 'title' => $doc->title, 'tab_id' => $arguments['tab_id'] ?? null, 'content' => MarkdownBlocks::renderDocument($doc->title, $items, (bool) ($arguments['include_title'] ?? true))]);
         } catch (\Throwable $e) {
             return ToolResult::error('EXECUTION_ERROR', 'Fehler beim Export: '.$e->getMessage());
         }

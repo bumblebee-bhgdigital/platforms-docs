@@ -39,6 +39,9 @@ class Document extends Model
                 $model->status = DocumentStatus::DRAFT;
             }
         });
+        static::created(function (self $model) {
+            Tab::create(['document_id' => $model->id, 'title' => Tab::DEFAULT_TITLE, 'position' => 1]);
+        });
     }
 
     public function links(): HasMany
@@ -46,6 +49,12 @@ class Document extends Model
         return $this->hasMany(DocumentLink::class, 'document_id');
     }
 
+    public function tabs(): HasMany
+    {
+        return $this->hasMany(Tab::class, 'document_id')->orderBy('position')->orderBy('id');
+    }
+
+    /** Alle Blöcke in Dokumentreihenfolge (Positionen laufen dokumentweit über die Tabs). */
     public function blocks(): HasMany
     {
         return $this->hasMany(Block::class, 'document_id')->orderBy('position');
