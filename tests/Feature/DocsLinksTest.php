@@ -65,6 +65,23 @@ class DocsLinksTest extends TestCase
         $this->assertSame(0, \Platform\Docs\Models\DocumentLink::where('document_id', $b)->count());
     }
 
+    public function test_linked_documents_component_links_with_role_and_unlinks(): void
+    {
+        $d = $this->seedUsers();
+        $doc = \Platform\Docs\Models\Document::create(['team_id' => $d['teamId'], 'title' => 'Sitzungsprotokoll', 'status' => 'draft']);
+
+        $c = new \Platform\Docs\Livewire\LinkedDocuments();
+        $c->mount('management_book_meeting', 7);
+        $c->linkRole = 'protocol';
+        $c->linkDocument($doc->id);
+        $link = \Platform\Docs\Models\DocumentLink::where('document_id', $doc->id)->first();
+        $this->assertSame('protocol', $link->role);
+        $this->assertSame('management_book_meeting', $link->linkable_type);
+
+        $c->unlinkDocument($doc->id);
+        $this->assertSame(0, \Platform\Docs\Models\DocumentLink::where('document_id', $doc->id)->count());
+    }
+
     public function test_morph_alias_and_entity_provider(): void
     {
         $this->assertSame(\Platform\Docs\Models\Document::class, \Illuminate\Database\Eloquent\Relations\Relation::getMorphedModel('docs_document'));
