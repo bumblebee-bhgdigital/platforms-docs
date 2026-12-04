@@ -55,4 +55,24 @@ class DocsAgentFlowTest extends TestCase
         $this->assertFalse($r->success);
         $this->assertStringContainsString('Erwartetes Schema', $r->error);
     }
+
+    public function test_pending_list_and_replace_with_multiple_blocks(): void
+    {
+        $d = $this->seedUsers();
+        $ctx = new ToolContext($d['user'], $d['team']);
+
+        $id = $this->tool('CreateDocsTool', ['title' => 'Konzept', 'placeholders' => ['Ziel', 'Ergebnisse']], $ctx)->data['document']['id'];
+        $doc = $this->tool('ListDocsTool', ['document_id' => $id], $ctx)->data['document'];
+        $this->assertSame(['pending', 'pending'], array_column($doc['blocks'], 'type'));
+        [$p1, $p2] = array_column($doc['blocks'], 'block_id');
+
+        $r = $this->tool('BatchDocsTool', ['document_id' => $id, 'if_version' => $doc['version'], 'operations' => [
+            ['op' => 'replace', 'block_id' => $p1, 'blocks' => [['type' => 'heading', 'content' => '## Ziel'], ['type' => 'paragraph', 'content' => 'Drei Ergebnisse']]],
+        ]], $ctx);
+        $this->assertTrue($r->success, json_encode($r));
+
+        $r = $this->tool('ListDocsTool', ['document_id' => $id, 'only_pending' => true], $ctx);
+        $this->assertSame([$p2], array_column($r->data['document']['blocks'], 'block_id'));
+        $this->assertSame(1, $r->data['document']['open_placeholders']);
+    }
 }

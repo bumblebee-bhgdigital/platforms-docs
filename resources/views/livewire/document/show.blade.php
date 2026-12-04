@@ -108,7 +108,16 @@
         @endif
 
         @if($pendingCount > 0)
-            <div class="text-sm text-amber-600">{{ $pendingCount }} offene Platzhalter</div>
+            <div class="text-sm text-amber-600">
+                {{ $pendingCount }} offene Platzhalter
+                <ul class="ml-4 list-disc">
+                    @foreach($pendingBlocks as $p)
+                        <li wire:key="pending-{{ $p->block_id }}">
+                            <a href="#block-{{ $p->block_id }}" wire:click="selectTab('{{ $p->tab_id }}')" class="hover:underline">{{ $p->content }}</a>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
         @endif
 
         <div class="flex flex-wrap items-center gap-2">
@@ -128,7 +137,7 @@
 
         <x-nx-card>
             @forelse($blocks as $block)
-                <div class="py-2" wire:key="block-{{ $block->block_id }}">
+                <div class="py-2" id="block-{{ $block->block_id }}" wire:key="block-{{ $block->block_id }}">
                     @if($block->type === \Platform\Docs\Enums\BlockType::PENDING)
                         <div class="rounded border border-dashed border-amber-500 bg-amber-500/5 p-3 text-sm">
                             <div class="mb-1 font-medium text-amber-600">Offen: {{ $block->content }}</div>
