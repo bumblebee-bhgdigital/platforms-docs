@@ -12,6 +12,7 @@ use Platform\Docs\Services\DocumentService;
 use Platform\Docs\Models\DocumentVersion;
 use Platform\Docs\Models\Comment;
 use Platform\Docs\Services\CommentService;
+use Platform\Docs\Services\DocumentReader;
 use Platform\Docs\Services\MarkdownBlocks;
 use Platform\Docs\Services\VersionService;
 
@@ -80,6 +81,31 @@ class Show extends Component
         $this->document = app(DocumentService::class)->saveEdits($this->document, $this->title, $this->contents, Auth::id());
 
         $this->editing = false;
+    }
+
+    /** Block, der gerade direkt im Dokument bearbeitet wird (block_id). */
+    public ?string $editingBlock = null;
+
+    public function editBlock(string $blockId): void
+    {
+        if (array_key_exists($blockId, $this->contents)) {
+            $this->editingBlock = $blockId;
+        }
+    }
+
+    public function cancelBlock(): void
+    {
+        $this->editingBlock = null;
+        $this->contents = $this->document->blocks()->pluck('content', 'block_id')->map(fn ($c) => (string) $c)->all();
+    }
+
+    public function saveBlock(): void
+    {
+        if ($this->editingBlock === null) {
+            return;
+        }
+        $this->document = app(DocumentService::class)->saveEdits($this->document, $this->document->title, $this->contents, Auth::id());
+        $this->editingBlock = null;
     }
 
     public function addBlock(): void
@@ -196,6 +222,8 @@ class Show extends Component
             'threads' => $this->showComments ? app(CommentService::class)->threads($this->document) : collect(),
             'commentCounts' => Comment::where('document_id', $this->document->id)->whereNull('parent_id')->whereNull('resolved_at')->whereNotNull('block_id')->selectRaw('block_id, count(*) as n')->groupBy('block_id')->pluck('n', 'block_id'),
             'links' => $this->document->links()->get(),
+            'toc' => DocumentReader::toc($blocks),
+            'owner' => $this->document->created_by_user_id ? \Platform\Core\Models\User::find($this->document->created_by_user_id) : null,
             'versions' => $this->showVersions
                 ? DocumentVersion::where('document_id', $this->document->id)->orderByDesc('id')->limit(30)->get()
                     ->map(fn ($v) => ['model' => $v, 'diff' => app(VersionService::class)->diffToCurrent($this->document, $v)])
