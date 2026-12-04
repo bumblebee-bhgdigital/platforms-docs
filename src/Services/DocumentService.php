@@ -9,6 +9,7 @@ use Platform\Docs\Enums\DocumentStatus;
 use Platform\Docs\Models\Block;
 use Platform\Docs\Models\Document;
 use Platform\Docs\Models\DocumentLink;
+use Platform\Docs\Models\Tab;
 
 /**
  * Dokument-Operationen, die UI und MCP gemeinsam nutzen.
@@ -72,8 +73,9 @@ class DocumentService
                 $type = $b['type'] instanceof BlockType ? $b['type'] : BlockType::from($b['type']);
                 $created->push(Block::create([
                     'document_id' => $doc->id,
+                    'tab_id' => $pending->tab_id,
                     'type' => $type,
-                    'content' => (string) $b['content'],
+                    'content' => DataBlocks::normalize($type, (string) $b['content']),
                     'position' => $pos++,
                 ]));
             }
@@ -88,39 +90,55 @@ class DocumentService
      * Mehrere Operationen atomar ausführen (alle oder keine), mit Versionsprüfung.
      * Operationen: insert (after|before|sonst Ende), replace (blocks), delete, move (after|before), update_text.
      * Geordnete Folge wird im Speicher umgebaut und am Ende einmal persistiert.
+     * Blöcke gehören zu einem Tab: $tabId nennt ihn (Block-IDs und Ziele müssen darin liegen); ohne Angabe nur bei Dokumenten mit einem einzigen Tab.
      *
      * @param array<int, array<string, mixed>> $ops
      * @throws VersionConflict wenn $ifVersion nicht der aktuellen Version entspricht
      * @throws \InvalidArgumentException bei ungültiger Operation (Batch wird komplett zurückgerollt)
      */
-    public function applyBatch(Document $doc, int $ifVersion, array $ops, ?int $userId = null): Document
+    public function applyBatch(Document $doc, int $ifVersion, array $ops, ?int $userId = null, ?string $tabId = null): Document
     {
         if ($ops === []) {
             throw new \InvalidArgumentException('Keine Operationen übergeben.');
         }
 
-        return DB::transaction(function () use ($doc, $ifVersion, $ops, $userId) {
+        return DB::transaction(function () use ($doc, $ifVersion, $ops, $userId, $tabId) {
             $locked = Document::whereKey($doc->id)->lockForUpdate()->firstOrFail();
             if ($locked->version !== $ifVersion) {
                 throw new VersionConflict($locked->version, $locked->blocks()->get()
-                    ->map(fn (Block $b) => ['block_id' => $b->block_id, 'type' => $b->type->value, 'content' => $b->content, 'position' => $b->position])
+                    ->map(fn (Block $b) => ['block_id' => $b->block_id, 'type' => $b->type->value, 'content' => $b->content, 'position' => $b->position, 'tab_id' => $b->tab_id])
                     ->all());
+            }
+
+            $tabs = $locked->tabs()->get();
+            if ($tabId === null || $tabId === '') {
+                if ($tabs->count() > 1) {
+                    throw new \InvalidArgumentException('Das Dokument hat mehrere Tabs: tab_id angeben ('.$tabs->map(fn (Tab $t) => $t->tab_id.' = '.$t->title)->implode(', ').').');
+                }
+                $tab = $tabs->first();
+            } else {
+                $tab = $tabs->firstWhere('tab_id', $tabId);
+                if (! $tab) {
+                    throw new \InvalidArgumentException("Tab {$tabId} nicht gefunden.");
+                }
             }
 
             app(VersionService::class)->checkpoint($locked, $userId);
 
             /** @var array<int, Block> $list geordnet; neue Blöcke sind unsaved */
-            $list = $locked->blocks()->get()->all();
+            $all = $locked->blocks()->get();
+            $list = $all->where('tab_id', $tab->tab_id)->values()->all();
             $removed = [];
             $dirty = [];
+            $before = collect($list)->pluck('block_id')->all();
 
-            $indexOf = function (string $id) use (&$list): int {
+            $indexOf = function (string $id) use (&$list, $tab): int {
                 foreach ($list as $i => $b) {
                     if ($b->block_id === $id) {
                         return $i;
                     }
                 }
-                throw new \InvalidArgumentException("Block {$id} nicht gefunden.");
+                throw new \InvalidArgumentException("Block {$id} nicht gefunden (Tab {$tab->tab_id}).");
             };
             $target = function (array $op) use (&$list, $indexOf): int {
                 if (! empty($op['after'])) {
@@ -135,7 +153,7 @@ class DocumentService
             $make = function (array $b): Block {
                 $type = ($b['type'] ?? 'paragraph') instanceof BlockType ? $b['type'] : BlockType::from($b['type'] ?? 'paragraph');
 
-                return new Block(['document_id' => null, 'type' => $type, 'content' => (string) ($b['content'] ?? '')]);
+                return new Block(['document_id' => null, 'type' => $type, 'content' => DataBlocks::normalize($type, (string) ($b['content'] ?? ''))]);
             };
 
             foreach ($ops as $n => $op) {
@@ -168,7 +186,7 @@ class DocumentService
                             break;
                         case 'update_text':
                             $i = $indexOf((string) ($op['block_id'] ?? ''));
-                            $list[$i]->content = (string) ($op['content'] ?? '');
+                            $list[$i]->content = DataBlocks::normalize($list[$i]->type, (string) ($op['content'] ?? ''));
                             break;
                         default:
                             throw new \InvalidArgumentException('Unbekannte Operation.');
@@ -183,15 +201,37 @@ class DocumentService
                     $b->delete();
                 }
             }
-            foreach ($list as $pos => $b) {
-                $b->document_id = $locked->id;
-                $b->position = $pos + 1;
-                $b->save();
+            $pos = 0;
+            foreach ($tabs as $t) {
+                $inTab = $t->is($tab) ? $list : $all->where('tab_id', $t->tab_id)->values()->all();
+                foreach ($inTab as $b) {
+                    $b->document_id = $locked->id;
+                    $b->tab_id = $t->tab_id;
+                    $b->position = ++$pos;
+                    $b->save();
+                }
             }
             $locked->update(['version' => $locked->version + 1]);
+            $this->notifyMentions($locked, array_filter($list, fn (Block $b) => $b->type === BlockType::MENTION && ! in_array($b->block_id, $before, true)), $userId);
 
             return $locked->refresh();
         });
+    }
+
+    /** Neue @Personen-Erwähnungen benachrichtigen (Agenten haben keinen Posteingang). */
+    private function notifyMentions(Document $doc, array $blocks, ?int $userId): void
+    {
+        $ids = [];
+        foreach ($blocks as $b) {
+            $d = DataBlocks::decode($b->content);
+            if (($d['kind'] ?? null) === 'user') {
+                $ids[] = (int) $d['id'];
+            }
+        }
+        $ids = array_values(array_diff(array_unique($ids), [(int) $userId]));
+        if ($ids !== []) {
+            app(DocsNotifier::class)->notify(DocsNotifier::TYPE_MENTION, $doc, $ids, 'Du wurdest in einem Dokument erwähnt', 'Dokument „'.$doc->title.'“');
+        }
     }
 
     /** Dokument samt Blöcken kopieren (neue Block-IDs, Entwurf, Version 1). */
@@ -204,9 +244,15 @@ class DocumentService
                 'status' => DocumentStatus::DRAFT,
                 'created_by_user_id' => $userId,
             ]);
+            $copy->tabs()->delete();
+            $tabMap = [];
+            foreach ($doc->tabs()->get() as $t) {
+                $tabMap[$t->tab_id] = Tab::create(['document_id' => $copy->id, 'title' => $t->title, 'position' => $t->position])->tab_id;
+            }
             foreach ($doc->blocks()->get() as $b) {
                 Block::create([
                     'document_id' => $copy->id,
+                    'tab_id' => $tabMap[$b->tab_id] ?? null,
                     'type' => $b->type,
                     'content' => $b->content,
                     'position' => $b->position,
@@ -242,22 +288,128 @@ class DocumentService
         });
     }
 
-    /** Leeren Absatz am Ende anhängen (Oberfläche). */
-    public function appendBlock(Document $doc, ?int $userId = null, BlockType $type = BlockType::PARAGRAPH, string $content = ''): Block
+    /** Leeren Absatz am Ende eines Tabs anhängen (Oberfläche); ohne Tab: letzter Tab. */
+    public function appendBlock(Document $doc, ?int $userId = null, BlockType $type = BlockType::PARAGRAPH, string $content = '', ?string $tabId = null): Block
     {
-        return DB::transaction(function () use ($doc, $userId, $type, $content) {
+        return DB::transaction(function () use ($doc, $userId, $type, $content, $tabId) {
             $locked = Document::whereKey($doc->id)->lockForUpdate()->firstOrFail();
+            $tabs = $locked->tabs()->get();
+            $tab = $tabId ? $tabs->firstWhere('tab_id', $tabId) : $tabs->last();
+            if (! $tab) {
+                throw new \InvalidArgumentException('Tab nicht gefunden.');
+            }
             app(VersionService::class)->checkpoint($locked, $userId);
+            // Hinter den letzten Block des Tabs (bzw. der davor liegenden Tabs) einfügen, Folgende rücken nach
+            $before = $tabs->takeWhile(fn (Tab $t) => ! $t->is($tab))->push($tab)->pluck('tab_id');
+            $after = (int) Block::where('document_id', $locked->id)->whereIn('tab_id', $before)->max('position');
+            Block::where('document_id', $locked->id)->where('position', '>', $after)->increment('position');
             $block = Block::create([
                 'document_id' => $locked->id,
+                'tab_id' => $tab->tab_id,
                 'type' => $type,
-                'content' => $content,
-                'position' => ((int) $locked->blocks()->max('position')) + 1,
+                'content' => DataBlocks::normalize($type, $content),
+                'position' => $after + 1,
             ]);
             $locked->update(['version' => $locked->version + 1]);
 
             return $block;
         });
+    }
+
+    /** Neuen Tab (am Ende, oder an Position $position, 1-basiert) anlegen. */
+    public function createTab(Document $doc, string $title, ?int $userId = null, ?int $position = null): Tab
+    {
+        $title = $this->tabTitle($title);
+
+        return DB::transaction(function () use ($doc, $title, $userId, $position) {
+            $locked = Document::whereKey($doc->id)->lockForUpdate()->firstOrFail();
+            app(VersionService::class)->checkpoint($locked, $userId);
+            $tab = Tab::create(['document_id' => $locked->id, 'title' => $title, 'position' => 1 + (int) Tab::where('document_id', $locked->id)->max('position')]);
+            $this->commitTabs($locked, $position !== null ? $this->moved($locked, $tab->tab_id, $position) : null);
+
+            return $tab->refresh();
+        });
+    }
+
+    /** Tab umbenennen und/oder an Position $position (1-basiert) verschieben. */
+    public function updateTab(Document $doc, string $tabId, ?string $title, ?int $position, ?int $userId = null): Tab
+    {
+        $title = $title !== null ? $this->tabTitle($title) : null;
+
+        return DB::transaction(function () use ($doc, $tabId, $title, $position, $userId) {
+            $locked = Document::whereKey($doc->id)->lockForUpdate()->firstOrFail();
+            $tab = Tab::where('document_id', $locked->id)->where('tab_id', $tabId)->first();
+            if (! $tab) {
+                throw new \InvalidArgumentException("Tab {$tabId} nicht gefunden.");
+            }
+            app(VersionService::class)->checkpoint($locked, $userId);
+            if ($title !== null) {
+                $tab->update(['title' => $title]);
+            }
+            $this->commitTabs($locked, $position !== null ? $this->moved($locked, $tabId, $position) : null);
+
+            return $tab->refresh();
+        });
+    }
+
+    /** Tab samt Blöcken löschen; der letzte Tab bleibt immer bestehen. */
+    public function deleteTab(Document $doc, string $tabId, ?int $userId = null): void
+    {
+        DB::transaction(function () use ($doc, $tabId, $userId) {
+            $locked = Document::whereKey($doc->id)->lockForUpdate()->firstOrFail();
+            $tab = Tab::where('document_id', $locked->id)->where('tab_id', $tabId)->first();
+            if (! $tab) {
+                throw new \InvalidArgumentException("Tab {$tabId} nicht gefunden.");
+            }
+            if (Tab::where('document_id', $locked->id)->count() <= 1) {
+                throw new \InvalidArgumentException('Der letzte Tab kann nicht gelöscht werden.');
+            }
+            app(VersionService::class)->checkpoint($locked, $userId);
+            Block::where('document_id', $locked->id)->where('tab_id', $tabId)->delete();
+            $tab->delete();
+            $this->commitTabs($locked);
+        });
+    }
+
+    private function tabTitle(string $title): string
+    {
+        $title = mb_substr(trim(str_replace(["\r", "\n"], ' ', $title)), 0, 255);
+        if ($title === '') {
+            throw new \InvalidArgumentException('Tab-Titel darf nicht leer sein.');
+        }
+
+        return $title;
+    }
+
+    /** @return array<int, string> tab_ids in neuer Reihenfolge, $tabId an Position $position (1-basiert) */
+    private function moved(Document $doc, string $tabId, int $position): array
+    {
+        $ids = Tab::where('document_id', $doc->id)->orderBy('position')->orderBy('id')->pluck('tab_id')->reject(fn ($id) => $id === $tabId)->values()->all();
+        array_splice($ids, max(0, min($position - 1, count($ids))), 0, [$tabId]);
+
+        return $ids;
+    }
+
+    /** Tab-Positionen (optional in neuer Reihenfolge) und dokumentweite Block-Positionen neu vergeben, Version erhöhen. */
+    private function commitTabs(Document $locked, ?array $order = null): void
+    {
+        $tabs = $locked->tabs()->get();
+        if ($order !== null) {
+            $tabs = $tabs->sortBy(fn (Tab $t) => array_search($t->tab_id, $order, true))->values();
+        }
+        $blocks = Block::where('document_id', $locked->id)->orderBy('position')->orderBy('id')->get()->groupBy('tab_id');
+        $pos = 0;
+        foreach ($tabs as $i => $t) {
+            if ((int) $t->position !== $i + 1) {
+                $t->update(['position' => $i + 1]);
+            }
+            foreach ($blocks->get($t->tab_id, collect()) as $b) {
+                if ((int) $b->position !== ++$pos) {
+                    $b->update(['position' => $pos]);
+                }
+            }
+        }
+        $locked->update(['version' => $locked->version + 1]);
     }
 
     /** Dokument lose an ein Objekt hängen (Morph-Alias + ID), idempotent; Rolle optional. */

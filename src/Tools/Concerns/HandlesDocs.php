@@ -57,10 +57,15 @@ trait HandlesDocs
 
     protected function blockToArray(Block $b): array
     {
-        return ['block_id' => $b->block_id, 'type' => $b->type->value, 'content' => $b->content, 'position' => $b->position];
+        return ['block_id' => $b->block_id, 'tab_id' => $b->tab_id, 'type' => $b->type->value, 'content' => $b->content, 'position' => $b->position];
     }
 
-    protected function documentToArray(Document $d, bool $withBlocks = false, ?array $only = null): array
+    protected function tabToArray(\Platform\Docs\Models\Tab $t): array
+    {
+        return ['tab_id' => $t->tab_id, 'title' => $t->title, 'position' => $t->position, 'block_count' => \Platform\Docs\Models\Block::where('document_id', $t->document_id)->where('tab_id', $t->tab_id)->count()];
+    }
+
+    protected function documentToArray(Document $d, bool $withBlocks = false, ?array $only = null, ?string $tabId = null): array
     {
         $out = [
             'id' => $d->id,
@@ -72,9 +77,13 @@ trait HandlesDocs
         ];
         if ($withBlocks) {
             $blocks = $d->blocks()->get();
+            if ($tabId) {
+                $blocks = $blocks->where('tab_id', $tabId);
+            }
             if ($only) {
                 $blocks = $blocks->whereIn('block_id', $only);
             }
+            $out['tabs'] = $d->tabs()->get()->map(fn ($t) => $this->tabToArray($t))->all();
             $out['blocks'] = $blocks->map(fn (Block $b) => $this->blockToArray($b))->values()->all();
             $out['open_placeholders'] = $d->blocks()->where('type', 'pending')->count();
             $out['open_comments'] = \Platform\Docs\Models\Comment::where('document_id', $d->id)->whereNull('parent_id')->whereNull('resolved_at')->count();

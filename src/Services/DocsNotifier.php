@@ -13,6 +13,7 @@ class DocsNotifier
     public const TYPE_COMMENT = 'docs.comment.created';
     public const TYPE_REPLY = 'docs.comment.replied';
     public const TYPE_RESOLVED = 'docs.comment.resolved';
+    public const TYPE_MENTION = 'docs.mention.created';
 
     public static function registerTypes(): void
     {
@@ -22,6 +23,7 @@ class DocsNotifier
         $reg = \Platform\Notifications\NotificationTypeRegistry::class;
         $reg::register(self::TYPE_COMMENT, ['label' => 'Neuer Kommentar im Dokument', 'description' => 'Wenn jemand ein Dokument von dir oder einen Thread, an dem du beteiligt bist, kommentiert', 'group' => 'docs', 'default_channels' => ['database']]);
         $reg::register(self::TYPE_REPLY, ['label' => 'Antwort auf Kommentar', 'description' => 'Wenn jemand in einem Kommentar-Thread antwortet, an dem du beteiligt bist', 'group' => 'docs', 'default_channels' => ['database']]);
+        $reg::register(self::TYPE_MENTION, ['label' => 'Erwähnung im Dokument', 'description' => 'Wenn dich jemand in einem Dokument erwähnt', 'group' => 'docs', 'default_channels' => ['database']]);
         $reg::register(self::TYPE_RESOLVED, ['label' => 'Kommentar erledigt', 'description' => 'Wenn ein Kommentar-Thread, an dem du beteiligt bist, als erledigt markiert wird', 'group' => 'docs', 'default_channels' => ['database']]);
     }
 

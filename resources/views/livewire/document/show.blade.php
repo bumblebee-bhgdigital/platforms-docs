@@ -111,18 +111,62 @@
         @endif
 
         @if($pendingCount > 0)
-            <div class="text-sm text-amber-600">{{ $pendingCount }} offene Platzhalter</div>
+            <div class="text-sm text-amber-600">
+                {{ $pendingCount }} offene Platzhalter
+                <ul class="ml-4 list-disc">
+                    @foreach($pendingBlocks as $p)
+                        <li wire:key="pending-{{ $p->block_id }}">
+                            <a href="#block-{{ $p->block_id }}" wire:click="selectTab('{{ $p->tab_id }}')" class="hover:underline">{{ $p->content }}</a>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
         @endif
+
+        <div class="flex flex-wrap items-center gap-2">
+            @foreach($tabs as $tab)
+                <x-nx-button size="sm" :variant="$currentTab->tab_id === $tab->tab_id ? 'primary' : 'ghost'"
+                             wire:click="selectTab('{{ $tab->tab_id }}')" wire:key="tab-{{ $tab->tab_id }}">{{ $tab->title }}</x-nx-button>
+            @endforeach
+            <input type="text" wire:model="newTabTitle" placeholder="Neuer Tab …"
+                   class="rounded border border-[color:var(--nx-line)] bg-transparent p-1 text-sm" />
+            <x-nx-button variant="ghost" size="sm" wire:click="addTab">Tab anlegen</x-nx-button>
+            @if($tabs->count() > 1)
+                <x-nx-button variant="ghost" size="sm" wire:click="deleteTab('{{ $currentTab->tab_id }}')"
+                             wire:confirm="Tab samt Blöcken löschen?">Tab löschen</x-nx-button>
+            @endif
+            @error('newTabTitle')<span class="text-xs text-red-600">{{ $message }}</span>@enderror
+        </div>
 
         <x-nx-card>
             @forelse($blocks as $block)
-                <div class="py-2" wire:key="block-{{ $block->block_id }}">
+                <div class="py-2" id="block-{{ $block->block_id }}" wire:key="block-{{ $block->block_id }}">
                     @if($block->type === \Platform\Docs\Enums\BlockType::PENDING)
                         <div class="rounded border border-dashed border-amber-500 bg-amber-500/5 p-3 text-sm">
                             <div class="mb-1 font-medium text-amber-600">Offen: {{ $block->content }}</div>
                             <textarea wire:model="fills.{{ $block->block_id }}" rows="3" placeholder="Inhalt als Markdown …"
                                       class="w-full rounded border border-[color:var(--nx-line)] bg-transparent p-2 text-sm"></textarea>
                             <x-nx-button variant="secondary" size="sm" wire:click="fillPending('{{ $block->block_id }}')">Platzhalter ersetzen</x-nx-button>
+                        </div>
+                    @elseif(! $editing && $block->type->isData())
+                        @php($d = \Platform\Docs\Services\DataBlocks::decode($block->content))
+                        <div class="text-sm">
+                            @if($block->type === \Platform\Docs\Enums\BlockType::CHART)
+                                @php($max = max(1, ...array_merge([1], ...array_map(fn ($s) => $s['values'] ?? [], $d['series'] ?? []))))
+                                <div class="mb-1 font-medium">{{ $d['title'] ?? '' }} <span class="text-xs text-[color:var(--nx-muted)]">({{ $d['kind'] ?? '' }})</span></div>
+                                @foreach(($d['series'] ?? []) as $s)
+                                    @if(($d['kind'] ?? '') === 'line')
+                                        <svg viewBox="0 0 100 30" class="h-16 w-full" preserveAspectRatio="none"><polyline fill="none" stroke="currentColor" stroke-width="1" points="{{ collect($s['values'])->map(fn ($v, $i) => (count($s['values']) > 1 ? $i * 100 / (count($s['values']) - 1) : 50).','.(30 - $v / $max * 28))->implode(' ') }}" /></svg>
+                                        <div class="text-xs text-[color:var(--nx-muted)]">{{ $s['name'] }}: {{ implode(', ', array_map(fn ($l, $v) => $l.' '.$v, $d['labels'], $s['values'])) }}</div>
+                                    @else
+                                        @foreach($d['labels'] as $i => $label)
+                                            <div class="flex items-center gap-2"><span class="w-24 truncate">{{ $label }}</span><span class="h-3 bg-current" style="width: {{ max(0, ($s['values'][$i] ?? 0) / $max * 60) }}%"></span><span>{{ $s['values'][$i] ?? '' }}</span></div>
+                                        @endforeach
+                                    @endif
+                                @endforeach
+                            @else
+                                <span>{{ \Platform\Docs\Services\DataBlocks::toMarkdown($block->type, (string) $block->content) }}</span>
+                            @endif
                         </div>
                     @elseif($editing)
                         <textarea wire:model="contents.{{ $block->block_id }}" rows="3"
