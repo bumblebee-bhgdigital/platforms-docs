@@ -307,13 +307,8 @@ class DocumentService
                 'document_id' => $locked->id,
                 'tab_id' => $tab->tab_id,
                 'type' => $type,
-<<<<<<< HEAD
                 'content' => DataBlocks::normalize($type, $content),
-                'position' => ((int) $locked->blocks()->max('position')) + 1,
-=======
-                'content' => $content,
                 'position' => $after + 1,
->>>>>>> origin/main
             ]);
             $locked->update(['version' => $locked->version + 1]);
 
