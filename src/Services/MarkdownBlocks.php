@@ -74,6 +74,7 @@ class MarkdownBlocks
             $out[] = match ($type) {
                 BlockType::DIVIDER => '---',
                 BlockType::PENDING => '<!-- pending: '.str_replace(["\r", "\n"], ' ', (string) ($b['content'] ?? '')).' -->',
+                BlockType::CHART, BlockType::DATE, BlockType::MENTION, BlockType::REFERENCE => DataBlocks::toMarkdown($type, (string) ($b['content'] ?? '')),
                 default => (string) ($b['content'] ?? ''),
             };
         }
