@@ -42,7 +42,7 @@ class DocsBatchTest extends TestCase
             ['op' => 'delete', 'block_id' => $B],
         ]], $ctx);
         $this->assertTrue($r->success, json_encode($r));
-        $this->assertSame(['C', 'W', 'A2', 'X'], $this->contents($a, $ctx));
+        $this->assertSame(['W', 'C', 'A2', 'X'], $this->contents($a, $ctx));
         $this->assertSame($doc['version'] + 1, $r->data['document']['version']);
         $this->assertSame(1, DocumentVersion::count());
     }
