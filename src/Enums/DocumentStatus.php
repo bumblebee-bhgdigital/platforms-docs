@@ -16,4 +16,14 @@ enum DocumentStatus: string
             self::ARCHIVED => 'Archiviert',
         };
     }
+
+    /** nx-badge-Variante (bedeutungstragende Farbe). */
+    public function badgeVariant(): string
+    {
+        return match ($this) {
+            self::DRAFT => 'warning',
+            self::DONE => 'success',
+            self::ARCHIVED => 'neutral',
+        };
+    }
 }

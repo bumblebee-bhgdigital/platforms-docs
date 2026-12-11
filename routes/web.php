@@ -19,6 +19,7 @@
  */
 
 use Platform\Docs\Livewire\Dashboard;
+use Platform\Docs\Livewire\Document\Read;
 use Platform\Docs\Livewire\Document\Show;
 use Platform\Docs\Livewire\Showcase;
 
@@ -30,6 +31,8 @@ use Platform\Docs\Livewire\Showcase;
 Route::get('/', Dashboard::class)->name('docs.dashboard');
 
 Route::get('/documents/{document:uuid}', Show::class)->name('docs.documents.show');
+
+Route::get('/documents/{document:uuid}/read', Read::class)->name('docs.documents.read');
 
 Route::get('/documents/{document:uuid}/export/{format}', function (\Platform\Docs\Models\Document $document, string $format) {
     abort_unless($document->team_id === auth()->user()->currentTeam->id, 404);
