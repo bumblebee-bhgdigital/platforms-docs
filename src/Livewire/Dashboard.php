@@ -64,12 +64,27 @@ class Dashboard extends Component
             ->orderBy('position')->get()->unique('document_id')
             ->mapWithKeys(fn ($b) => [$b->document_id => Str::limit(trim(preg_replace('/\s+/', ' ', strip_tags(Str::markdown((string) $b->content, ['html_input' => 'strip'])))), 140)]);
 
+        // Kennzahlen über das ganze Team (unabhängig vom Filter)
+        $allIds = (clone $teamDocs)->pluck('id');
+        $statusCounts = (clone $teamDocs)->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status');
+        $pendingPerDoc = Block::whereIn('document_id', $allIds)->where('type', BlockType::PENDING->value)
+            ->selectRaw('document_id, count(*) as n')->groupBy('document_id')->pluck('n', 'document_id');
+        $linkedCount = DocumentLink::whereIn('document_id', $allIds)->distinct()->count('document_id');
+
         return view('docs::livewire.dashboard', [
             'documents' => $documents,
             'previews' => $previews,
+            'pendingPerDoc' => $pendingPerDoc,
             'contexts' => $contexts,
             'statuses' => DocumentStatus::cases(),
             'filtered' => $this->search !== '' || $this->statusFilter !== '' || $this->contextFilter !== '',
+            'counts' => [
+                'draft' => (int) ($statusCounts[DocumentStatus::DRAFT->value] ?? 0),
+                'done' => (int) ($statusCounts[DocumentStatus::DONE->value] ?? 0),
+                'archived' => (int) ($statusCounts[DocumentStatus::ARCHIVED->value] ?? 0),
+                'pending' => (int) $pendingPerDoc->sum(),
+                'linked' => (int) $linkedCount,
+            ],
         ])->layout('platform::layouts.app');
     }
 }
