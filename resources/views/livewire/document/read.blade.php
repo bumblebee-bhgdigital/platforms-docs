@@ -56,7 +56,7 @@
                             <x-nx-badge variant="info">{{ $pendingCount }} offene Platzhalter</x-nx-badge>
                         @endif
                     </div>
-                    <h1 class="text-3xl font-bold tracking-tight text-[color:var(--nx-text)]" style="text-wrap:balance">{{ $document->title }}</h1>
+                    <h1 class="font-[var(--nx-font-read)] text-[36px] font-semibold leading-tight tracking-tight text-[color:var(--nx-text)]" style="text-wrap:balance">{{ $document->title }}</h1>
                     <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[color:var(--nx-faint)]">
                         <span class="tabular-nums">Version {{ $document->version }}</span>
                         <span>· aktualisiert {{ $document->updated_at->diffForHumans() }}</span>
@@ -67,21 +67,13 @@
                     </div>
                 </header>
 
-                <div class="text-[15.5px] leading-[1.75] text-[color:var(--nx-text)]
-                    [&_h1]:mt-8 [&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:mt-7 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:mt-5 [&_h4]:font-semibold
-                    [&_p]:my-3 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6
-                    [&_blockquote]:my-4 [&_blockquote]:border-l-2 [&_blockquote]:border-[color:var(--nx-line-strong)] [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-[color:var(--nx-muted)]
-                    [&_pre]:my-4 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:border [&_pre]:border-[color:var(--nx-line)] [&_pre]:bg-[color:var(--nx-bg)] [&_pre]:p-3 [&_pre]:text-sm [&_code]:text-[0.9em]
-                    [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_table]:text-sm [&_th]:border [&_th]:border-[color:var(--nx-line)] [&_th]:bg-[color:var(--nx-bg)] [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:font-medium [&_td]:border [&_td]:border-[color:var(--nx-line)] [&_td]:px-2.5 [&_td]:py-2
-                    [&_hr]:my-7 [&_hr]:border-[color:var(--nx-line)] [&_a]:underline [&_a]:decoration-[color:var(--nx-line-strong)] [&_a]:underline-offset-2">
+                <div class="nx-read">
                     @forelse($blocks as $block)
                         <div id="block-{{ $block->block_id }}" wire:key="rblock-{{ $block->block_id }}">
                             @if($block->type === \Platform\Docs\Enums\BlockType::PENDING)
-                                <div class="my-4 flex items-start gap-3 rounded-[8px] border border-dashed p-3 text-sm text-[color:var(--nx-muted)]"
-                                     style="border-color:color-mix(in srgb, var(--nx-tone-violet) 45%, var(--nx-line-strong)); background:color-mix(in srgb, var(--nx-tone-violet) 5%, var(--nx-surface))">
-                                    @svg('heroicon-o-clock', 'mt-px h-5 w-5 shrink-0', ['style' => 'color: var(--nx-tone-violet)'])
-                                    <div><span class="font-semibold" style="color:var(--nx-tone-violet)">Platzhalter</span> · {{ $block->content }} <span class="text-[color:var(--nx-faint)]">— wird noch ergänzt.</span></div>
-                                </div>
+                                <x-nx-placeholder label="Platzhalter" tone="violet" class="my-4">
+                                    {{ $block->content }} — wird noch ergänzt.
+                                </x-nx-placeholder>
                             @elseif($block->type === \Platform\Docs\Enums\BlockType::CHART)
                                 @php($d = \Platform\Docs\Services\DataBlocks::decode($block->content))
                                 @php($max = max(1, ...array_merge([1], ...array_map(fn ($s) => $s['values'] ?? [], $d['series'] ?? []))))

@@ -74,6 +74,19 @@ class Show extends Component
         $this->editing = ! $this->editing;
     }
 
+    /** Neues Dokument aus der Listen-Spalte heraus anlegen. */
+    public function create()
+    {
+        $user = Auth::user();
+        $document = Document::create([
+            'team_id' => $user->currentTeam->id,
+            'title' => 'Unbenannt',
+            'created_by_user_id' => $user->id,
+        ]);
+
+        return redirect()->route('docs.documents.show', $document);
+    }
+
     public function save(): void
     {
         $this->validate(['title' => 'required|string|max:255']);
@@ -212,7 +225,20 @@ class Show extends Component
 
     public function render()
     {
+        // Listen-Spalte (Master-Detail): Team-Dokumente mit Vorschau + offenen Platzhaltern.
+        $docList = Document::where('team_id', Auth::user()->currentTeam->id)
+            ->orderByDesc('updated_at')->limit(50)->get();
+        $listPreviews = Block::whereIn('document_id', $docList->pluck('id'))
+            ->whereIn('type', [BlockType::PARAGRAPH->value, BlockType::LIST->value, BlockType::QUOTE->value])
+            ->orderBy('position')->get()->unique('document_id')
+            ->mapWithKeys(fn ($b) => [$b->document_id => \Illuminate\Support\Str::limit(trim(preg_replace('/\s+/', ' ', strip_tags(\Illuminate\Support\Str::markdown((string) $b->content, ['html_input' => 'strip'])))), 120)]);
+        $listPending = Block::whereIn('document_id', $docList->pluck('id'))->where('type', BlockType::PENDING->value)
+            ->selectRaw('document_id, count(*) as n')->groupBy('document_id')->pluck('n', 'document_id');
+
         return view('docs::livewire.document.show', [
+            'docList' => $docList,
+            'listPreviews' => $listPreviews,
+            'listPending' => $listPending,
             'tabs' => $tabs = $this->document->tabs()->get(),
             'currentTab' => $current = $tabs->firstWhere('tab_id', $this->activeTab) ?? $tabs->first(),
             'blocks' => $blocks = $this->document->blocks()->get()->where('tab_id', $current?->tab_id),
