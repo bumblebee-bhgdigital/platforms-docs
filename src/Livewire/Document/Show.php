@@ -245,7 +245,7 @@ class Show extends Component
             'pendingBlocks' => $pending = app(DocumentService::class)->pendingBlocks($this->document),
             'pendingCount' => $pending->count(),
             'statuses' => DocumentStatus::cases(),
-            'threads' => $this->showComments ? app(CommentService::class)->threads($this->document) : collect(),
+            'threads' => app(CommentService::class)->threads($this->document),
             'commentCounts' => Comment::where('document_id', $this->document->id)->whereNull('parent_id')->whereNull('resolved_at')->whereNotNull('block_id')->selectRaw('block_id, count(*) as n')->groupBy('block_id')->pluck('n', 'block_id'),
             'links' => $this->document->links()->get(),
             'toc' => DocumentReader::toc($blocks),

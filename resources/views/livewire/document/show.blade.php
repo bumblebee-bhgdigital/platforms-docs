@@ -23,7 +23,7 @@
 
             <x-nx-dropdown label="Aktionen" width="w-60">
                 <x-nx-dropdown-item wire:click="toggleVersions">@svg('heroicon-o-clock', 'w-4 h-4') Versionen</x-nx-dropdown-item>
-                <x-nx-dropdown-item wire:click="toggleComments">@svg('heroicon-o-chat-bubble-left-right', 'w-4 h-4') Kommentare</x-nx-dropdown-item>
+                <x-nx-dropdown-item x-on:click="$store.ui?.mSet('activity','open', true)">@svg('heroicon-o-chat-bubble-left-right', 'w-4 h-4') Kommentare</x-nx-dropdown-item>
                 <x-nx-dropdown-item :href="route('docs.documents.read', $document->uuid)">@svg('heroicon-o-book-open', 'w-4 h-4') Leseansicht</x-nx-dropdown-item>
 
                 <x-nx-dropdown-divider />
@@ -49,6 +49,76 @@
                 <x-nx-dropdown-item onclick="window.print()">@svg('heroicon-o-printer', 'w-4 h-4') Drucken</x-nx-dropdown-item>
             </x-nx-dropdown>
         </x-ui-page-actionbar>
+    </x-slot>
+
+    {{-- Rechte Leiste: Kommentare (Thread-Ansicht, einklappbar) --}}
+    <x-slot name="activity">
+        <x-ui-page-sidebar title="Kommentare" icon="heroicon-o-chat-bubble-left-right"
+                           side="right" storeKey="activityOpen" :defaultOpen="false" width="w-96">
+            <div class="flex h-full flex-col">
+                {{-- Composer: neuer Thread --}}
+                <div class="border-b border-[color:var(--nx-line)] p-3">
+                    <x-nx-comment-box wire:model="newComment" placeholder="Kommentar schreiben …">
+                        <x-slot name="context">
+                            @if($commentBlockId)
+                                <span class="inline-flex items-center gap-1 text-[color:var(--nx-warning)]">
+                                    @svg('heroicon-o-link', 'w-3.5 h-3.5') Am markierten Block
+                                </span>
+                                · <button type="button" class="underline" wire:click="commentOn(null)">stattdessen am Dokument</button>
+                            @else
+                                Zum ganzen Dokument
+                            @endif
+                        </x-slot>
+                        <x-slot name="actions">
+                            <x-nx-button variant="primary" size="sm" wire:click="addComment">Kommentieren</x-nx-button>
+                        </x-slot>
+                    </x-nx-comment-box>
+                    @error('newComment')<p class="mt-1 text-xs text-[color:var(--nx-danger)]">{{ $message }}</p>@enderror
+                </div>
+
+                {{-- Threads --}}
+                <div class="flex-1 space-y-3 overflow-y-auto p-3">
+                    @forelse($threads as $thread)
+                        <x-nx-comment-thread wire:key="thread-{{ $thread->id }}"
+                            :quote="$thread->block_id && $thread->anchor_text ? \Illuminate\Support\Str::limit($thread->anchor_text, 80) : null"
+                            :resolved="$thread->isResolved()">
+                            <x-slot name="actions">
+                                @if($thread->isResolved())
+                                    <x-nx-button variant="ghost" size="sm" wire:click="resolveThread({{ $thread->id }}, false)">Öffnen</x-nx-button>
+                                @else
+                                    <x-nx-button variant="ghost" size="sm" wire:click="resolveThread({{ $thread->id }})">Erledigt</x-nx-button>
+                                @endif
+                            </x-slot>
+
+                            <x-nx-comment :author="$thread->author?->name" :src="$thread->author?->avatarUrl()"
+                                          :time="$thread->created_at->diffForHumans()">{{ $thread->body }}</x-nx-comment>
+
+                            @foreach($thread->replies as $reply)
+                                <x-nx-comment reply wire:key="reply-{{ $reply->id }}"
+                                              :author="$reply->author?->name" :src="$reply->author?->avatarUrl()"
+                                              :time="$reply->created_at->diffForHumans()"
+                                              :meta="$reply->doc_version ? 'Version '.$reply->doc_version : null">{{ $reply->body }}</x-nx-comment>
+                            @endforeach
+
+                            @unless($thread->isResolved())
+                                <x-slot name="footer">
+                                    <div class="flex items-center gap-2">
+                                        <input type="text" wire:model="replies.{{ $thread->id }}" placeholder="Antworten …"
+                                               class="h-8 flex-1 rounded-[6px] border border-[color:var(--nx-line)] bg-[color:var(--nx-bg)] px-2.5 text-sm text-[color:var(--nx-text)] placeholder:text-[color:var(--nx-faint)] focus:border-[color:var(--nx-accent)] focus:outline-none focus:ring-0"
+                                               wire:keydown.enter="reply({{ $thread->id }})" />
+                                        <x-nx-button variant="secondary" size="sm" wire:click="reply({{ $thread->id }})">Senden</x-nx-button>
+                                    </div>
+                                </x-slot>
+                            @endunless
+                        </x-nx-comment-thread>
+                    @empty
+                        <x-nx-empty icon="heroicon-o-chat-bubble-left-right">
+                            Noch keine Kommentare. Fahre über einen Absatz und klick auf das Sprechblasen-Symbol, um gezielt zu kommentieren.
+                        </x-nx-empty>
+                    @endforelse
+                </div>
+            </div>
+        </x-ui-page-sidebar>
     </x-slot>
 
     {{-- Master: Notizliste --}}
@@ -125,56 +195,6 @@
                                 </div>
                             @empty
                                 <div class="py-2 text-sm text-[color:var(--nx-faint)]">Noch keine Versionen.</div>
-                            @endforelse
-                        </div>
-                    </x-nx-section>
-                </x-nx-card>
-            @endif
-
-            {{-- Kommentare (umschaltbar) --}}
-            @if($showComments)
-                <x-nx-card class="mt-5">
-                    <x-nx-section icon="heroicon-o-chat-bubble-left-right" title="Kommentare">
-                        <div class="mb-3 space-y-2">
-                            <div class="text-xs text-[color:var(--nx-faint)]">
-                                Neuer Kommentar {{ $commentBlockId ? 'zum markierten Block' : 'zum ganzen Dokument' }}
-                                @if($commentBlockId)<button type="button" class="underline" wire:click="commentOn(null)">stattdessen am Dokument</button>@endif
-                            </div>
-                            <textarea wire:model="newComment" rows="2" placeholder="Kommentar …"
-                                      class="w-full rounded-[6px] border border-[color:var(--nx-line)] bg-transparent p-2 text-sm"></textarea>
-                            <x-nx-button variant="secondary" size="sm" wire:click="addComment">Kommentieren</x-nx-button>
-                        </div>
-                        <div class="divide-y divide-[color:var(--nx-line)]">
-                            @forelse($threads as $thread)
-                                <div class="py-3 text-sm {{ $thread->isResolved() ? 'opacity-60' : '' }}" wire:key="thread-{{ $thread->id }}">
-                                    <div class="flex items-center gap-2 text-xs text-[color:var(--nx-faint)]">
-                                        <span class="font-medium text-[color:var(--nx-muted)]">{{ $thread->author?->name ?? 'Unbekannt' }}</span>
-                                        <span>· {{ $thread->created_at->format('d.m.Y H:i') }}</span>
-                                        @if($thread->isResolved())<x-nx-badge variant="success">erledigt</x-nx-badge>@endif
-                                    </div>
-                                    @if($thread->block_id && $thread->anchor_text)
-                                        <div class="my-1 inline-block rounded bg-[rgba(232,89,12,.10)] px-2 py-0.5 text-xs text-[color:var(--nx-warning)]">„{{ \Illuminate\Support\Str::limit($thread->anchor_text, 60) }}"</div>
-                                    @endif
-                                    <div class="whitespace-pre-line">{{ $thread->body }}</div>
-                                    @foreach($thread->replies as $reply)
-                                        <div class="mt-2 border-l-2 border-[color:var(--nx-line)] pl-3" wire:key="reply-{{ $reply->id }}">
-                                            <div class="text-xs text-[color:var(--nx-faint)]">{{ $reply->author?->name ?? 'Unbekannt' }} · {{ $reply->created_at->format('d.m.Y H:i') }}@if($reply->doc_version) · Version {{ $reply->doc_version }}@endif</div>
-                                            <div class="whitespace-pre-line">{{ $reply->body }}</div>
-                                        </div>
-                                    @endforeach
-                                    <div class="mt-2 flex items-center gap-2">
-                                        <input type="text" wire:model="replies.{{ $thread->id }}" placeholder="Antworten …"
-                                               class="h-8 flex-1 rounded-[6px] border border-[color:var(--nx-line)] bg-transparent px-2.5 text-sm" />
-                                        <x-nx-button variant="ghost" size="sm" wire:click="reply({{ $thread->id }})">Antworten</x-nx-button>
-                                        @if($thread->isResolved())
-                                            <x-nx-button variant="ghost" size="sm" wire:click="resolveThread({{ $thread->id }}, false)">Wieder öffnen</x-nx-button>
-                                        @else
-                                            <x-nx-button variant="ghost" size="sm" wire:click="resolveThread({{ $thread->id }})">Erledigt</x-nx-button>
-                                        @endif
-                                    </div>
-                                </div>
-                            @empty
-                                <div class="py-2 text-sm text-[color:var(--nx-faint)]">Noch keine Kommentare.</div>
                             @endforelse
                         </div>
                     </x-nx-section>
@@ -276,9 +296,11 @@
                                     @endif
                                 </div>
                             @endif
-                            <button type="button" class="absolute -right-1 top-0 translate-x-full text-xs text-[color:var(--nx-muted)] opacity-0 hover:underline group-hover:opacity-100 print:hidden" style="font-family:var(--nx-font)" wire:click="commentOn('{{ $block->block_id }}')">
-                                Kommentieren{{ ! empty($commentCounts[$block->block_id]) ? ' ('.$commentCounts[$block->block_id].' offen)' : '' }}
-                            </button>
+                            <div class="absolute -right-1 top-0 translate-x-full print:hidden">
+                                <x-nx-comment-marker :count="$commentCounts[$block->block_id] ?? 0"
+                                    wire:click="commentOn('{{ $block->block_id }}')"
+                                    x-on:click="$store.ui?.mSet('activity','open', true)" />
+                            </div>
                         </div>
                     @empty
                         <x-nx-empty icon="heroicon-o-document-text">Dokument ohne Blöcke.</x-nx-empty>
