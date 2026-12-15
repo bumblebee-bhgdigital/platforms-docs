@@ -73,7 +73,7 @@
 
     {{-- Detail: Editor --}}
     <x-ui-page-container width="full" spacing="space-y-5">
-        <div class="mx-auto max-w-[900px]">
+        <div class="max-w-[900px]">
             {{-- Kopf: Badges · Titel · Meta · Verknüpfungen --}}
             <header class="space-y-3">
                 <div class="flex flex-wrap items-center gap-2">

@@ -35,7 +35,7 @@
     </x-slot>
 
     <x-ui-page-container width="full" spacing="space-y-0">
-        <div class="mx-auto flex w-full max-w-5xl items-start justify-center gap-12 px-1 py-2">
+        <div class="flex w-full max-w-5xl items-start justify-start gap-12 px-1 py-2">
             {{-- Inhaltsverzeichnis --}}
             @if(count($toc) > 1)
                 <nav class="sticky top-4 hidden w-52 shrink-0 max-h-[80vh] overflow-y-auto text-sm xl:block print:hidden" aria-label="Inhaltsverzeichnis">
